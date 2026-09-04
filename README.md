@@ -87,11 +87,36 @@ Two of those deserve a note.
 
 Statements that match no rule are not guessed at: the run stops and names them by file and line. `--allow-unknown` applies them last instead. `CREATE DATABASE`, `CONNECT` and every `DROP` are refused outright — `fb-restore` applies a schema to a database somebody else created, and never removes anything.
 
+## Applying part of a tree
+
+```bash
+fb-restore -d DSN schema/ ACCOUNT CALC_TOTAL      # two objects
+fb-restore -d DSN schema/ ACCOUNT --type table    # just the table of that name
+```
+
+A name selects the **whole file** the object is defined in, so its constraints, comments and grants
+come with it — a file is the complete object, and applying half of one is never right. The file name
+is only a candidate: `fb-dump` puts every name through the same mangling a file system forces
+(`A/B` becomes `A_B`), so the match is confirmed against the object name in the DDL, and a match
+made on the file name alone says so.
+
+Two things a selection deliberately does not do. It does not work out what else the objects need:
+a selected table's foreign key to a table outside the selection cannot succeed, and it is reported
+rather than silently dropped. And it does not apply the database-level file — its SQL dialect and
+character set are still read, because that is what the preflight compares against, but a
+database-wide grant is not something to apply to somebody who asked for two tables (`--with-database`
+opts in).
+
+Selecting works on a tree only. In a single script a `GRANT` cannot be attributed to the object it
+belongs to — the classifier knows what kind of statement it is, not whose — so a selection there
+would quietly leave the objects without their rights.
+
 ## Options
 
 | Option | Description |
 | --- | --- |
 | `SOURCE` | tree directory, script file, or `-` for stdin |
+| `NAME…` | object names to apply; none = everything in `SOURCE` (tree only) |
 | `-d`, `--database DSN` | target database [env `FB_DATABASE`] |
 | `-u`, `--user`, `-r`, `--role`, `--charset` | connection settings [env `ISC_USER`, `FB_ROLE`, `FB_CHARSET`; password only via `ISC_PASSWORD`] |
 | `--plan` | print the ordered script to stdout and exit; opens no connection |
@@ -104,6 +129,8 @@ Statements that match no rule are not guessed at: the run stops and names them b
 | `--allow-unknown` | apply unclassifiable statements last instead of refusing |
 | `--skip PHASE[,PHASE…]` | leave whole phases out, e.g. `--skip grant,comment` for a server without the same users |
 | `--encoding ENC` | how the input is decoded (default `utf-8-sig`) |
+| `--type TYPE` | restrict `NAME` to one category — the same words `fb-dump --list` prints |
+| `--with-database` | with `NAME` given, also apply the database-level file |
 | `-q` / `-v` | errors only / debug output (stderr) |
 
 ## Exit codes
@@ -113,7 +140,7 @@ Statements that match no rule are not guessed at: the run stops and names them b
 | `0` | Success. |
 | `1` | Infrastructure: cannot connect, a preflight objection, a fatal engine error, a commit whose outcome is unknown, or input that exists but cannot be read. |
 | `2` | Usage: bad arguments, or input `fb-restore` refuses to order. |
-| `3` | Incomplete: statements were left unapplied. |
+| `3` | Incomplete: statements were left unapplied, or a requested `NAME` is not in the tree. |
 
 ## Development
 
