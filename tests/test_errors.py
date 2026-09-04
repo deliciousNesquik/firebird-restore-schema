@@ -85,3 +85,48 @@ def test_the_table_matches_the_upstream_header(iberror_excerpt):
     from drifting afterwards."""
     for symbol, code, _ in isc.TABLE:
         assert iberror_excerpt.get(symbol) == code, symbol
+
+
+# ------------------------------------------------------------------ captured from a live restore
+
+#: Real ``(sqlstate, sqlcode, gds_codes)`` triples, copied from a restore of a
+#: 34,654-statement schema onto Firebird 5.0. Until this ran, the table in isc.py
+#: was a list written from memory; these are what the engine actually sends.
+CAPTURED: list[tuple[str, tuple[str, int, tuple[int, ...]], Verdict]] = [
+    ("ALTER TABLE on a table that does not exist",
+     ("42S02", -607, (isc.CODES["isc_no_meta_update"], isc.CODES["isc_sqlerr"])), Verdict.RETRY),
+    ("CREATE INDEX naming columns that do not exist",
+     ("42000", -607, (isc.CODES["isc_no_meta_update"],)), Verdict.RETRY),
+    ("key size exceeds implementation restriction",
+     ("42000", -607, (isc.CODES["isc_no_meta_update"],)), Verdict.RETRY),
+    ("a syntax error in a CREATE TABLE",
+     ("42000", -104, (isc.CODES["isc_dsql_error"], isc.CODES["isc_sqlerr"])), Verdict.HOPELESS),
+    ("a syntax error in a procedure header",
+     ("42000", -104, (isc.CODES["isc_dsql_error"], isc.CODES["isc_sqlerr"],
+                      isc.CODES["isc_random"])), Verdict.HOPELESS),
+    ("a malformed parameter list (defaults must be last)",
+     ("42000", -204, (isc.CODES["isc_dsql_error"], isc.CODES["isc_sqlerr"])), Verdict.RETRY),
+]
+
+
+@pytest.mark.parametrize("what, triple, verdict", CAPTURED, ids=[c[0] for c in CAPTURED])
+def test_what_a_real_server_sent(what, triple, verdict):
+    state, code, gds = triple
+    assert classify(err(what, sqlstate=state, sqlcode=code, gds=gds)) == verdict
+
+
+def test_the_umbrella_code_really_does_carry_everything():
+    """isc_no_meta_update turned up on a missing table, on unknown index columns and
+    on an oversized key — three different situations. It cannot decide anything on
+    its own, which is why it has no verdict in the table."""
+    seen = {triple[2] for _, triple, _ in CAPTURED if isc.CODES["isc_no_meta_update"] in triple[2]}
+    assert len(seen) > 1
+    assert isc.CODES["isc_no_meta_update"] not in isc.FATAL | isc.IN_USE | isc.HOPELESS
+
+
+def test_a_syntax_error_is_not_retried():
+    """Three of the six failures on the live run were syntax errors, each tried
+    twice for nothing."""
+    assert classify(err("Token unknown", sqlstate="42000", sqlcode=-104)) is Verdict.HOPELESS
+    # …while its neighbour is used for "Table unknown" too, so it keeps its chance.
+    assert classify(err("Table unknown", sqlstate="42000", sqlcode=-204)) is Verdict.RETRY

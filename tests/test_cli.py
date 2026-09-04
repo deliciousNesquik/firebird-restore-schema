@@ -178,10 +178,14 @@ def test_a_fatal_engine_error_is_exit_1(tmp_path, monkeypatch, capsys):
     assert "rolled back" in capsys.readouterr().err
 
 
-def test_a_failed_commit_is_exit_1(tmp_path, monkeypatch, capsys):
+def test_a_failed_commit_is_replayed_and_what_is_left_decides_the_code(tmp_path, monkeypatch,
+                                                                       capsys):
     connected(monkeypatch, FakeTx(fail_commit="CREATE"))
-    assert cli.main([script(tmp_path)]) == cli.EXIT_INFRA
-    assert "is unknown" in capsys.readouterr().err
+    # The replay cannot save this one statement, so the result is incomplete —
+    # not "infrastructure": the database is in a known state.
+    assert cli.main([script(tmp_path)]) == cli.EXIT_PARTIAL
+    text = capsys.readouterr().err
+    assert "Committing phase 'table' failed" in text and "table T" in text
 
 
 def test_strict_is_passed_through(tmp_path, monkeypatch, capsys):

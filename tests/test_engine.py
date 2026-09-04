@@ -281,3 +281,48 @@ def test_the_statement_hook_sees_every_attempt():
     tx = FakeTx()
     run(plan(("A", Phase.TABLE), ("B", Phase.GRANT)), tx, on_statement=lambda p: seen.append(p.name))
     assert len(seen) == 2
+
+
+# ------------------------------------------------------------------ a commit that fails
+
+def test_a_failed_commit_is_replayed_one_statement_at_a_time():
+    """Firebird finishes some metadata work at commit time — an index whose key is
+    too long fails there, not where it was created. Blaming the statement that ran
+    last would send the reader to an innocent file; replaying the phase finds the
+    real one and applies everything else."""
+    # BAD executes without complaint and brings the commit down — which is exactly
+    # why the phase, not the last statement, is what failed.
+    tx = FakeTx(fail_commit="BAD")
+    out = run(plan(("GOOD-1", Phase.INDEX), ("BAD", Phase.INDEX), ("GOOD-2", Phase.INDEX)), tx)
+    assert out.commit_failed is Phase.INDEX and "commit failed" in out.commit_message
+    assert out.isolated == 2 and tx.committed == ["GOOD-1", "GOOD-2"]
+    assert [f.planned.stmt.text for f in out.failures] == ["BAD"]      # named, and only it
+
+
+def test_the_run_continues_after_a_failed_commit():
+    """One bad index used to cost every phase after it — 24,000 statements never
+    attempted. It must not."""
+    tx = FakeTx(fail_commit="INDEX")
+    out = run(plan(("INDEX", Phase.INDEX), ("VIEW", Phase.VIEW), ("GRANT", Phase.GRANT)), tx)
+    assert tx.committed == ["VIEW", "GRANT"]                 # the phases after it still ran
+    assert out.commit_failed is Phase.INDEX
+    assert [f.planned.stmt.text for f in out.failures] == ["INDEX"]
+    assert out.phases_committed == [Phase.INDEX, Phase.VIEW, Phase.GRANT]
+
+
+def test_a_statement_that_survived_the_failed_commit_is_not_a_problem():
+    """If the server did keep some of the phase, the replay meets "already exists";
+    that is information, not damage."""
+    tx = FakeTx(fail={"KEPT": lambda attempt: None if attempt == 1
+                      else err("already exists", sqlstate="42S01")},
+                fail_commit="KEPT")
+    out = run(plan(("KEPT", Phase.TABLE),), tx)
+    assert [f.verdict for f in out.failures] == [Verdict.EXISTS]
+
+
+def test_a_fatal_error_during_the_replay_stops_the_run():
+    tx = FakeTx(fail={"GONE": lambda attempt: None if attempt == 1
+                      else err("gone", gds=(isc.CODES["isc_network_error"],))},
+                fail_commit="GONE")
+    out = run(plan(("GONE", Phase.TABLE), ("LATER", Phase.VIEW)), tx)
+    assert out.fatal is not None and "LATER" not in tx.log

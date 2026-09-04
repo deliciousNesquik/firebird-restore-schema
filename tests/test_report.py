@@ -49,10 +49,18 @@ def test_a_partial_run_says_what_is_durable(capsys):
     assert "Drop and recreate it" in text
 
 
-def test_a_failed_commit_admits_it_does_not_know(capsys):
-    report.summarise(Outcome(commit_failed=Phase.TABLE, failures=[failure()]), 1)
+def test_a_failed_commit_names_the_phase_and_says_what_was_done(capsys):
+    """It must not read as "one statement failed": Firebird raised it at commit
+    time, on behalf of the whole phase."""
+    report.summarise(Outcome(commit_failed=Phase.INDEX, isolated=41,
+                             commit_message="key size exceeds implementation restriction for "
+                                            "index \"BIG_IDX\"",
+                             failures=[failure()], phases_committed=[Phase.INDEX]), 42)
     text = capsys.readouterr().err
-    assert "whether the server applied it is unknown" in text
+    assert "Committing phase 'index' failed" in text
+    assert "belongs to the phase, not to one statement" in text
+    assert 'key size exceeds implementation restriction for index "BIG_IDX"' in text
+    assert "replayed one statement at a time: 41 applied" in text
     assert "rolled back" not in text
 
 
