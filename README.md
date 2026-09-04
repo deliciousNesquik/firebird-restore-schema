@@ -9,17 +9,71 @@
 
 It is the other half of [`fb-dump`](https://github.com/deliciousNesquik/fb-dump). A dump tree is a *description* of a schema: one object per file, each file complete with its own constraints, comments and grants. That is the right shape for version control and the wrong shape for restoring, because a table's file carries the foreign keys that reference tables which may not exist yet. Putting those statements back in an order a database will accept is this tool's whole job.
 
-## Status
-
-Работа в процессе — this repository is being built milestone by milestone. What runs today:
+## Quick start
 
 ```bash
-fb-restore --plan schema/            # print the ordered script; opens no connection
-fb-restore --plan schema.sql
-fb-dump -d SRC | fb-restore --plan -
+export ISC_USER=SYSDBA ISC_PASSWORD=masterkey    # standard Firebird client variables
+
+fb-restore -d localhost:/tmp/new.fdb schema/     # apply a tree to an empty database
+fb-restore -d localhost:/tmp/new.fdb schema.sql  # …or one script
+fb-dump -d SRC | fb-restore -d localhost:/tmp/new.fdb -
+fb-restore --plan schema/                        # just print the order; opens no connection
 ```
 
-Applying the plan to a live database is the next milestone.
+The target database must already exist: `fb-restore` never runs `CREATE DATABASE` and never drops
+anything. Create it the usual way, with the page size and character set you want:
+
+```sql
+CREATE DATABASE 'localhost:/tmp/new.fdb' PAGE_SIZE 8192 DEFAULT CHARACTER SET UTF8;
+```
+
+## Transactions, and what a failure leaves behind
+
+**One transaction per phase.** A phase is applied and committed as a unit, so `fb-restore` is
+atomic *per phase*, not per run: a failure in the middle leaves the phases before it committed, and
+the target is no longer empty. Every message says so, and the fix is to drop the database and start
+again rather than re-run.
+
+There are no explicit savepoints, on purpose. Firebird already wraps every statement in an implicit
+statement-level savepoint — a failed DDL statement leaves no partial metadata and does not poison
+the transaction — so explicit ones would buy the behaviour we already have, at the cost of a round
+trip per statement. (This is where Firebird differs from PostgreSQL, where an error does abort the
+transaction.)
+
+Every transaction is **read committed + record version, NO WAIT**. `fb-restore` never waits on a
+lock: concurrent DDL on the target fails fast instead of hanging.
+
+## Deferred retries
+
+Statements that fail are retried while the number of them keeps shrinking — first inside their own
+phase, then once more after every phase has been committed. That is what resolves the two cases
+`fb-dump` documents as needing manual ordering: a computed column that selects from another table,
+and a view built on another view. No dependency graph is read.
+
+Two guards stand in front of the loop, because its work is quadratic: `--retry-rounds` (10 by
+default) and a hard cap on how much may be deferred at all. If thousands of statements fail, the
+problem is not ordering, and a report is more useful than another ten thousand attempts.
+
+`--strict` turns all of it off: the first failure of any kind stops the run and rolls its phase
+back. It is a gate for CI ("this script applies cleanly, first try"), not the way to restore a real
+dump — a dump with either of the forward references above will not survive it.
+
+## Before it writes anything
+
+The input is parsed in full before the database is touched, and the database is read before it is
+written to:
+
+| Checked | Mismatch |
+| --- | --- |
+| the target is reachable, Firebird 3.0 or newer | fatal |
+| its SQL dialect against the input's `SET SQL DIALECT` | fatal; a warning with `--force` |
+| its default character set against the input's | always only a warning |
+| it holds no user objects | fatal; a warning with `--force` |
+
+A dialect mismatch is fatal because dialect 1 changes what double quotes and `DATE` mean: the DDL
+would not fail, it would succeed *differently*. A character-set mismatch is only ever a warning
+because restoring a WIN1251 dump into a UTF8 database is the most common deliberate migration there
+is; where it genuinely breaks — index key sizes — it breaks loudly and the failure report says why.
 
 ## How the order is derived
 
@@ -38,7 +92,14 @@ Statements that match no rule are not guessed at: the run stops and names them b
 | Option | Description |
 | --- | --- |
 | `SOURCE` | tree directory, script file, or `-` for stdin |
+| `-d`, `--database DSN` | target database [env `FB_DATABASE`] |
+| `-u`, `--user`, `-r`, `--role`, `--charset` | connection settings [env `ISC_USER`, `FB_ROLE`, `FB_CHARSET`; password only via `ISC_PASSWORD`] |
 | `--plan` | print the ordered script to stdout and exit; opens no connection |
+| `--strict` | stop at the first failure and roll its phase back |
+| `--force` | continue past a preflight objection |
+| `--retry-rounds N` | how often failed statements are retried while their number shrinks (default 10) |
+| `--write-failed FILE` | write the statements that failed as a runnable script (`-` for stdout) |
+| `--max-errors N` | how many failures to print in full (default 20) |
 | `--stubs auto\|always\|never` | header-only copies of PSQL routines; `auto` makes them for a tree, not for a script that already has them |
 | `--allow-unknown` | apply unclassifiable statements last instead of refusing |
 | `--skip PHASE[,PHASE…]` | leave whole phases out, e.g. `--skip grant,comment` for a server without the same users |
@@ -50,9 +111,9 @@ Statements that match no rule are not guessed at: the run stops and names them b
 | Code | Meaning |
 | :---: | --- |
 | `0` | Success. |
-| `1` | Infrastructure: the input exists but cannot be read. |
+| `1` | Infrastructure: cannot connect, a preflight objection, a fatal engine error, a commit whose outcome is unknown, or input that exists but cannot be read. |
 | `2` | Usage: bad arguments, or input `fb-restore` refuses to order. |
-| `3` | Incomplete result. |
+| `3` | Incomplete: statements were left unapplied. |
 
 ## Development
 
