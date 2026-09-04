@@ -83,6 +83,17 @@ def test_leading_comment_lines_are_statements_of_their_own():
     assert [s.origin.line for s in out] == [1, 2, 3]
 
 
+def test_a_set_term_is_still_a_directive_when_comments_precede_it():
+    """A --write-failed script writes the diagnosis above the statement, so the
+    comment and the SET TERM land between the same pair of terminators."""
+    out = split("-- why it failed\nSET TERM ^ ;\nCREATE PROCEDURE P AS BEGIN END\n^\n", "t.sql")
+    assert [(s.kind, s.text) for s in out.statements] == [
+        (Kind.COMMENT, "-- why it failed"),
+        (Kind.SQL, "CREATE PROCEDURE P AS BEGIN END"),
+    ]
+    assert out.statements[1].psql and not out.statements[1].recovered
+
+
 def test_a_trailing_comment_stays_inside_its_statement():
     assert texts("GRANT SELECT ON T TO U -- by hand\n;\n") == ["GRANT SELECT ON T TO U -- by hand"]
 

@@ -184,9 +184,32 @@ def _ends_in_end(text: str) -> bool:
     return bool(words) and words[-1] == "END"
 
 
+def _peel(raw: str) -> tuple[list[tuple[int, str]], str, int]:
+    """Leading ``--`` lines, then the statement, then the line the statement starts on.
+
+    fb-dump writes a comment as an item of its own with no terminator, so a chunk
+    between two terminators can begin with several of them — and the statement
+    after them can be anything, ``SET TERM`` included."""
+    lines = raw.split("\n")
+    comments: list[tuple[int, str]] = []
+    k = 0
+    while k < len(lines):
+        stripped = lines[k].strip()
+        if not stripped:
+            k += 1
+            continue
+        if not stripped.startswith("--"):
+            break
+        comments.append((k, stripped))
+        k += 1
+    while k < len(lines) and not lines[k].strip():
+        k += 1
+    return comments, "\n".join(lines[k:]).strip(), k
+
+
 def _new_terminator(raw: str) -> str | None:
     """The terminator ``SET TERM x`` asks for, or None if this is not that statement."""
-    stripped = raw.strip()
+    stripped = _peel(raw)[1]
     words = stripped.split(None, 2)
     if len(words) < 3 or words[0].upper() != "SET" or words[1].upper() != "TERM":
         return None
@@ -206,9 +229,11 @@ def split(text: str, source: str, *, start_index: int = 0, recover: bool = True)
     def line_at(pos: int) -> int:
         return bisect_right(starts, pos)
 
-    def flush(raw: str, at: int, *, psql: bool, recovered: bool) -> list[Statement]:
+    def flush(raw: str, at: int, *, psql: bool, recovered: bool,
+              comments_only: bool = False) -> list[Statement]:
         nonlocal index
-        made = _statements(raw, source, line_at(at), psql=psql, recovered=recovered)
+        made = _statements(raw, source, line_at(at), psql=psql, recovered=recovered,
+                           comments_only=comments_only)
         for stmt in made:
             result.statements.append(_reindex(stmt, index))
             index += 1
@@ -227,6 +252,8 @@ def split(text: str, source: str, *, start_index: int = 0, recover: bool = True)
             raw = text[start:i]
             old_term, new_term = term, _new_terminator(raw)
             if new_term is not None:
+                # The directive itself is consumed; anything written above it is not.
+                flush(raw, start, psql=False, recovered=False, comments_only=True)
                 term = new_term
             else:
                 if guard and raw.strip() and not _ends_in_end(raw):
@@ -299,27 +326,15 @@ def _reindex(stmt: Statement, index: int) -> Statement:
                      stmt.kind, stmt.recovered)
 
 
-def _statements(raw: str, source: str, line: int, *, psql: bool, recovered: bool) -> list[Statement]:
-    """One chunk between terminators becomes its leading ``--`` lines, then the statement.
+def _statements(raw: str, source: str, line: int, *, psql: bool, recovered: bool,
+                comments_only: bool = False) -> list[Statement]:
+    """One chunk between terminators: its leading ``--`` lines, then the statement.
 
-    fb-dump writes a comment as an item of its own with no terminator, so a chunk
-    can start with several of them; keeping them separate is what lets ``--plan``
-    print them back verbatim and lets the classifier read the charset line."""
-    out: list[Statement] = []
-    lines = raw.split("\n")
-    k = 0
-    while k < len(lines):
-        stripped = lines[k].strip()
-        if not stripped:
-            k += 1
-            continue
-        if not stripped.startswith("--"):
-            break
-        out.append(Statement(stripped, False, Origin(source, line + k), Kind.COMMENT))
-        k += 1
-    while k < len(lines) and not lines[k].strip():
-        k += 1
-    body = "\n".join(lines[k:]).strip()
-    if body:
-        out.append(Statement(body, psql, Origin(source, line + k), Kind.SQL, recovered))
+    Keeping the comments separate is what lets ``--plan`` print them back verbatim
+    and lets the classifier read the character-set line."""
+    comments, body, offset = _peel(raw)
+    out = [Statement(text, False, Origin(source, line + at), Kind.COMMENT)
+           for at, text in comments]
+    if body and not comments_only:
+        out.append(Statement(body, psql, Origin(source, line + offset), Kind.SQL, recovered))
     return out
