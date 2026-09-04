@@ -256,3 +256,60 @@ def test_two_identical_runs_produce_identical_diagnostics(tmp_path, monkeypatch,
     connected(monkeypatch, FakeTx())
     cli.main([source])
     assert capsys.readouterr().err == first
+
+
+# ------------------------------------------------------------------ selection
+
+def sample_tree(tmp_path):
+    root = tmp_path / "schema"
+    (root / "07_TABLES").mkdir(parents=True)
+    (root / ".fb-dump.toml").write_text(
+        'version = 1\ndatabase = "DATABASE.sql"\n\n[dirs]\ntable = "07_TABLES"\n')
+    (root / "DATABASE.sql").write_text("SET SQL DIALECT 3;\n\nGRANT CREATE TABLE TO USER JOE;\n")
+    (root / "07_TABLES/ACCOUNT.sql").write_text("CREATE TABLE ACCOUNT (ID INT);\n")
+    (root / "07_TABLES/CUSTOMER.sql").write_text("CREATE TABLE CUSTOMER (ID INT);\n")
+    return str(root)
+
+
+def test_a_name_applies_only_its_own_file(tmp_path, monkeypatch, capsys):
+    tx = FakeTx()
+    connected(monkeypatch, tx)
+    assert cli.main([sample_tree(tmp_path), "ACCOUNT"]) == cli.EXIT_OK
+    assert tx.committed == ["CREATE TABLE ACCOUNT (ID INT)"]
+
+
+def test_a_name_that_is_not_in_the_tree_is_exit_3(tmp_path, monkeypatch, capsys):
+    connected(monkeypatch, FakeTx())
+    assert cli.main([sample_tree(tmp_path), "ACCOUNT", "NOPE"]) == cli.EXIT_PARTIAL
+    assert "not found in the tree: NOPE" in capsys.readouterr().err
+
+
+def test_with_database_applies_the_database_file_too(tmp_path, monkeypatch):
+    tx = FakeTx()
+    connected(monkeypatch, tx)
+    cli.main(["--with-database", sample_tree(tmp_path), "ACCOUNT"])
+    assert "GRANT CREATE TABLE TO USER JOE" in tx.committed
+
+
+def test_selection_needs_a_tree(tmp_path, capsys):
+    with pytest.raises(SystemExit) as caught:
+        cli.main([script(tmp_path), "ACCOUNT"])
+    assert caught.value.code == cli.EXIT_USAGE
+    assert "need a tree directory" in capsys.readouterr().err
+
+
+def test_with_database_without_names_is_a_usage_error(tmp_path):
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["--with-database", sample_tree(tmp_path)])
+    assert caught.value.code == cli.EXIT_USAGE
+
+
+def test_type_narrows_a_plan(tmp_path, capsys):
+    assert cli.main(["--plan", "--type", "table", sample_tree(tmp_path), "ACCOUNT"]) == cli.EXIT_OK
+    # SET SQL DIALECT stays: it is never executed, and preflight compares it with
+    # the target. The database file's grant is gone, the other table is gone.
+    assert capsys.readouterr().out == "SET SQL DIALECT 3;\n\nCREATE TABLE ACCOUNT (ID INT);\n\n"
+
+
+def test_a_missing_name_makes_even_a_plan_incomplete(tmp_path, capsys):
+    assert cli.main(["--plan", sample_tree(tmp_path), "NOPE"]) == cli.EXIT_PARTIAL

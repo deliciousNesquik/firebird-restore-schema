@@ -11,8 +11,8 @@ from __future__ import annotations
 import pytest
 
 from fb_restore import render as our_render
-from fb_restore.model import CATEGORY_KEYS, Phase
-from fb_restore.source import LAYOUT_VERSION
+from fb_restore.model import CATEGORY_KEYS, TYPE_ALIASES, Phase
+from fb_restore.source import LAYOUT_VERSION, safe_component
 
 fb_model = pytest.importorskip("fb_dump.model", reason="fb-dump is a dev-only dependency")
 fb_layout = pytest.importorskip("fb_dump.layout")
@@ -46,6 +46,20 @@ def test_the_terminator_alphabet_has_not_moved():
 def test_the_categories_and_the_manifest_version_have_not_moved():
     assert CATEGORY_KEYS == fb_layout.CATEGORY_KEYS
     assert LAYOUT_VERSION == fb_layout.LAYOUT_VERSION
+
+
+def test_names_are_mangled_into_file_names_the_same_way():
+    """Selection matches a requested name against a file name, so this has to be
+    the very transformation fb-dump applied on the way out."""
+    for name in ("ACCOUNT", "A/B", "CON", "CON.LOG", "x. ", 'a"b', "Счёт", "LPT9", ""):
+        assert safe_component(name) == fb_layout.safe_component(name), name
+
+
+def test_the_type_vocabulary_is_fb_dumps_own():
+    fb_categories = pytest.importorskip("fb_dump.categories")
+    assert set(TYPE_ALIASES) == set(fb_categories.CATEGORY_BY_ALIAS)
+    for alias, category in fb_categories.CATEGORY_BY_ALIAS.items():
+        assert TYPE_ALIASES[alias] == category.key
 
 
 def test_a_manifest_fb_dump_writes_is_one_fb_restore_reads(tmp_path):
