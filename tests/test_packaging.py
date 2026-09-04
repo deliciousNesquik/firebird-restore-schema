@@ -42,5 +42,7 @@ def test_the_release_workflow_builds_what_the_readme_promises():
     for asset in ("fb-restore-linux-x64", "fb-restore-windows-x64.exe", "fb-restore-macos-arm64"):
         assert asset in workflow, asset
     assert "fb-restore-linux-x64" in (ROOT / "README.md").read_text()
-    # firebird-lib is fb-dump's dependency, not ours: the binary must not collect it.
+    # firebird-lib is fb-dump's dependency, not ours: the binary must not collect it,
+    # and the build environment should not even install it.
     assert "--collect-all firebird.lib" not in workflow
+    assert "--no-default-groups --group build" in workflow

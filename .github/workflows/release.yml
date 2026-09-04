@@ -34,11 +34,14 @@ jobs:
         uses: astral-sh/setup-uv@v6
 
       - name: Install deps + build group
-        run: uv sync --group build
+        # No default groups: the dev group carries fb-dump (and through it
+        # firebird-lib), which the binary neither bundles nor needs.
+        run: uv sync --no-default-groups --group build
 
       - name: Build standalone binary
         run: >
-          uv run pyinstaller --onefile --noconfirm --name fb-restore
+          uv run --no-default-groups --group build
+          pyinstaller --onefile --noconfirm --name fb-restore
           --collect-all firebird.driver --collect-all firebird.base
           pyinstaller_entry.py
 
