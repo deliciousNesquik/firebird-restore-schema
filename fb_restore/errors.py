@@ -31,6 +31,12 @@ _FATAL_STATES = ("08", "28", "40")          # connection, authorization, seriali
 _HOPELESS_STATES = ("0A", "54")             # feature not supported, limit exceeded
 _EXISTS_STATES = ("42S01", "42S11", "42S21")  # table / index / column already exists
 
+# SQLCODE -104 is a syntax error: an unknown token does not become known on the
+# second try. Observed on a real restore, where three such statements were retried
+# for nothing. Its neighbour -204 stays retryable on purpose — Firebird uses it
+# both for "Table unknown" and for genuinely malformed DDL.
+_HOPELESS_SQLCODES = (-104,)
+
 
 class Verdict(Enum):
     """What to do with a statement that failed."""
@@ -55,6 +61,8 @@ def classify(exc: BaseException) -> Verdict:
     if state in _EXISTS_STATES:
         return Verdict.EXISTS
     if codes & isc.HOPELESS or state[:2] in _HOPELESS_STATES:
+        return Verdict.HOPELESS
+    if getattr(exc, "sqlcode", None) in _HOPELESS_SQLCODES:
         return Verdict.HOPELESS
     return Verdict.RETRY
 

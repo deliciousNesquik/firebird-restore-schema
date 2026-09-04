@@ -75,17 +75,23 @@ class Outcome:
 
     applied: int = 0
     deferred_applied: int = 0
+    isolated: int = 0                    # applied one at a time after a commit failed
     failures: list[Failure] = field(default_factory=list)
     phases_committed: list[Phase | None] = field(default_factory=list)
     phase_rolled_back: Phase | None = None
     commit_failed: Phase | None = None
+    commit_message: str = ""             # the engine's words about the commit itself
+    commit_evidence: str = ""
     rounds: int = 0
     stopped_early: bool = False          # a guard cut the retries short
     fatal: Failure | None = None
 
     @property
     def ok(self) -> bool:
-        return not self.failures and self.phase_rolled_back is None and self.commit_failed is None
+        """A commit that failed is not on its own a failure: the phase is replayed
+        one statement at a time, and if that leaves nothing broken, everything the
+        input asked for is in the database."""
+        return not self.failures and self.phase_rolled_back is None
 
 
 class Engine:
@@ -109,6 +115,7 @@ class Engine:
     def apply(self, statements: Iterable[Planned]) -> Outcome:
         out = Outcome()
         deferred: list[tuple[Planned, Failure]] = []
+        final: list[Failure] = []          # found by replaying a phase whose commit failed
         for phase, group in _phases(statements):
             self.tx.begin()
             done, leftover, fatal = self._sweep(group)
@@ -120,11 +127,30 @@ class Engine:
                 return _sorted(out)
             try:
                 self.tx.commit()
-            except Exception as exc:  # noqa: BLE001 — a failed commit is its own kind of bad news
+            except Exception as exc:  # noqa: BLE001 — a commit carries work the statements deferred
+                # Firebird finishes some metadata work at commit time: an index whose
+                # key turns out to be too long fails here, not where it was created.
+                # So the error belongs to the phase, not to whichever statement ran
+                # last, and blaming that one would send the reader to an innocent
+                # file. Replaying the phase one statement at a time is what finds
+                # the real culprit — and it applies everything else on the way.
                 out.commit_failed = phase
-                out.fatal = _failure(done[-1] if done else group[0], exc, 1)
-                out.failures = _collect(deferred + leftover) + [out.fatal]
-                return _sorted(out)
+                out.commit_message, out.commit_evidence = describe(exc), evidence(exc)
+                log.warning(f"committing phase '{_name(phase)}' failed; replaying it one "
+                            f"statement at a time to find the cause")
+                applied, broken, fatal = self._isolate(done)
+                out.applied += applied
+                out.isolated += applied
+                final += broken
+                if fatal is not None:
+                    out.fatal = fatal
+                    out.failures = _collect(deferred + leftover) + final + [fatal]
+                    return _sorted(out)
+                out.phases_committed.append(phase)
+                deferred += leftover
+                if self._on_phase is not None:
+                    self._on_phase(phase, len(group), applied, len(leftover) + len(broken))
+                continue
             out.phases_committed.append(phase)
             out.applied += len(done)
             deferred += leftover
@@ -135,10 +161,45 @@ class Engine:
             resolved, remaining, out.rounds, out.stopped_early = self._drain(deferred)
             out.applied += resolved
             out.deferred_applied = resolved
-            out.failures = remaining
+            out.failures = final + remaining
         else:
-            out.failures = _collect(deferred)
+            out.failures = final + _collect(deferred)
         return _sorted(out)
+
+    # ------------------------------------------------------------------ after a failed commit
+    def _isolate(self, group: Sequence[Planned]) -> tuple[int, list[Failure], Failure | None]:
+        """Replay a phase with one transaction per statement.
+
+        A commit that fails takes the whole phase with it, so this is not a retry
+        of leftovers but a second pass over what had succeeded — the only way to
+        say *which* statement the server objected to. A statement that reports it
+        already exists survived the failed commit; that is information, not a
+        problem, and it is reported as such."""
+        self._quiet_rollback()
+        applied, broken = 0, []
+        for item in group:
+            self.tx.begin()
+            fail = self._execute(item)
+            if fail is not None:
+                self._quiet_rollback()
+                if fail.verdict is Verdict.FATAL:
+                    return applied, broken, fail
+                broken.append(fail)
+                continue
+            try:
+                self.tx.commit()
+                applied += 1
+            except Exception as exc:  # noqa: BLE001 — now it is this statement's own fault
+                self._quiet_rollback()
+                broken.append(_failure(item, exc, self._attempts[item.stmt.origin.index]))
+        return applied, broken, None
+
+    def _quiet_rollback(self) -> None:
+        """After a failed commit the transaction is nobody's friend; get rid of it."""
+        try:
+            self.tx.rollback()
+        except Exception:  # noqa: BLE001
+            log.debug("could not roll back after a failed commit")
 
     # ------------------------------------------------------------------ inside one phase
     def _sweep(self, group: Sequence[Planned]) -> tuple[list[Planned], list[tuple[Planned, Failure]],
@@ -222,6 +283,10 @@ class Engine:
 
 def _failure(item: Planned, exc: BaseException, attempts: int) -> Failure:
     return Failure(item, classify(exc), describe(exc), evidence(exc), attempts)
+
+
+def _name(phase: Phase | None) -> str:
+    return phase.name.lower() if phase is not None else "unclassified"
 
 
 def _phases(statements: Iterable[Planned]) -> list[tuple[Phase | None, list[Planned]]]:

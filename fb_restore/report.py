@@ -41,10 +41,13 @@ def summarise(out: Outcome, total: int) -> None:
     (log.info if out.ok else log.error)(line)
 
     if out.commit_failed is not None:
-        log.error(f"Committing phase '{out.commit_failed.name.lower()}' failed; whether the "
-                  f"server applied it is unknown.")
-        log.error("Inspect the target before doing anything else.")
-    elif out.phase_rolled_back is not None:
+        name = out.commit_failed.name.lower() if out.commit_failed is not None else "?"
+        log.warning(f"Committing phase '{name}' failed — Firebird finishes some metadata work at "
+                    f"commit time, so the error belongs to the phase, not to one statement:")
+        for line in out.commit_message.splitlines():
+            log.warning(f"    {line}")
+        log.warning(f"    the phase was replayed one statement at a time: {out.isolated:,} applied")
+    if out.phase_rolled_back is not None:
         log.error(f"Phase '{out.phase_rolled_back.name.lower()}' failed and was rolled back.")
     if out.stopped_early:
         log.warning("Retrying was cut short by a limit, so some of the failures below might "
@@ -75,12 +78,18 @@ def print_failures(out: Outcome, target: Target | None = None, max_errors: int =
 
 
 def _hint(failure: Failure, target: Target | None) -> str:
-    """The two hints worth automating; everything else the engine says better."""
-    state = failure.evidence
-    if "SQLSTATE 54" in state and target is not None and target.page_size:
-        return (f"the target has page size {target.page_size} and default charset "
-                f"{target.charset or '?'}; a wider charset needs more index key bytes")
-    if "transliterat" in failure.message.lower():
+    """The two hints worth automating; everything else the engine says better.
+
+    Matching on message text is fine here and nowhere else: a hint is advisory, and
+    Firebird reports the key-size limit as a plain ``42000`` with no code of its
+    own — the message is the only thing that distinguishes it."""
+    message = failure.message.lower()
+    if "key size exceeds" in message and target is not None and target.page_size:
+        return (f"the target has page size {target.page_size}, which caps an index key at about "
+                f"{target.page_size // 4} bytes; the source database was probably created with a "
+                f"larger page size, or with a narrower default charset than "
+                f"{target.charset or '?'}")
+    if "transliterat" in message:
         return "the connection charset cannot represent this text; try --charset"
     return ""
 

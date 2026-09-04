@@ -239,10 +239,10 @@ def run_restore(args: argparse.Namespace, result: Plan) -> int:
 
 
 def _exit_code(out: Outcome) -> int:
+    """A commit that failed is not an outcome of its own: the phase was replayed,
+    so what matters is whether anything is still missing."""
     if out.ok:
         return EXIT_OK
-    if out.commit_failed is not None:
-        return EXIT_INFRA
     if out.fatal is not None and out.fatal.verdict is Verdict.FATAL:
         return EXIT_INFRA
     return EXIT_PARTIAL
