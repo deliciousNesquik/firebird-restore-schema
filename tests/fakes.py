@@ -373,3 +373,82 @@ class FakeTx:
             if needle in sql:
                 return outcome(attempt) if callable(outcome) else outcome
         return None
+
+
+class FakeInfo:
+    """``con.info`` — the four scalars preflight reads."""
+
+    def __init__(self, engine_version: float = 5.0, sql_dialect: int = 3,
+                 charset: str = "UTF8", page_size: int = 8192) -> None:
+        self.engine_version = engine_version
+        self.sql_dialect = sql_dialect
+        self.charset = charset
+        self.page_size = page_size
+
+
+class FakeCursor:
+    def __init__(self, rows: list[tuple[str, str]], fail: BaseException | None = None) -> None:
+        self._rows, self._fail = rows, fail
+        self.executed: list[str] = []
+        self.closed = False
+
+    def execute(self, sql: str) -> None:
+        self.executed.append(sql)
+        if self._fail is not None:
+            raise self._fail
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeTransaction:
+    """A transaction manager, as ``con.transaction_manager()`` returns one."""
+
+    def __init__(self, tpb: bytes, rows: list[tuple[str, str]] | None = None,
+                 fail: BaseException | None = None) -> None:
+        self.default_tpb = tpb
+        self._rows = rows if rows is not None else []
+        self._fail = fail
+        self.cursors: list[FakeCursor] = []
+        self.closed = False
+
+    def cursor(self) -> FakeCursor:
+        # The catalog query is a UNION over several tables; every cursor gets the
+        # same scripted rows, and the second query (packages) gets none.
+        rows, self._rows = self._rows, []
+        cursor = FakeCursor(rows, self._fail)
+        self.cursors.append(cursor)
+        return cursor
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeCon:
+    """A connection: what db.probe and db.harden touch, and nothing else."""
+
+    def __init__(self, *, info: FakeInfo | None = None, objects: list[tuple[str, str]] | None = None,
+                 catalog_fails: BaseException | None = None, tx: Any = None) -> None:
+        self.info = info or FakeInfo()
+        self.default_tpb = b"driver-default"
+        self._tra_qry = FakeTransaction(b"driver-default-wait")
+        self._objects = objects or []
+        self._catalog_fails = catalog_fails
+        self._tx = tx
+        self.tpbs: list[bytes] = []
+        self.closed = False
+
+    def transaction_manager(self, default_tpb: bytes | None = None, **kw: Any) -> Any:
+        """The write transaction is the one the engine gets; a read one reads the catalog."""
+        from fb_restore.db import WRITE_TPB
+
+        self.tpbs.append(default_tpb or b"")
+        if self._tx is not None and default_tpb == WRITE_TPB:
+            return self._tx
+        return FakeTransaction(default_tpb or b"", list(self._objects), self._catalog_fails)
+
+    def close(self) -> None:
+        self.closed = True
