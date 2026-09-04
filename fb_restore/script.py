@@ -76,14 +76,20 @@ def _normalise(text: str) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def iter_tokens(text: str, limit: int = 32) -> Iterator[Token]:
+def iter_tokens(text: str, limit: int | None = 32) -> Iterator[Token]:
     """Bare words and quoted identifiers of ``text``, skipping literals and comments.
 
     Only what the classifier needs: numbers, operators and string contents are not
     reported, so a keyword can never be matched inside a literal, and a quoted
-    identifier is never mistaken for one (``quoted`` says which it is)."""
+    identifier is never mistaken for one (``quoted`` says which it is).
+
+    ``limit`` is for a *peek* at the first few words. Anything that has to find
+    something — the body separator of a routine, the last word of a statement —
+    passes ``None``: a parameter list can be arbitrarily long, and a limit there
+    silently turns "not found yet" into "not there".
+    """
     i, n, depth, seen = 0, len(text), 0, 0
-    while i < n and seen < limit:
+    while i < n and (limit is None or seen < limit):
         ch = text[i]
         if ch == "-" and text.startswith("--", i):
             i = _line_end(text, i)
@@ -180,7 +186,7 @@ def _psql_head(head: str) -> bool:
 
 def _ends_in_end(text: str) -> bool:
     """True if the statement's last word is ``END`` (the PSQL recovery check)."""
-    words = [t.word for t in iter_tokens(text, limit=10_000) if not t.quoted]
+    words = [t.word for t in iter_tokens(text, limit=None) if not t.quoted]
     return bool(words) and words[-1] == "END"
 
 

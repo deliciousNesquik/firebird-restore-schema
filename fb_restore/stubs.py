@@ -49,8 +49,13 @@ def stub_for(planned: Planned) -> Statement | None:
 
 
 def _body_start(text: str) -> int | None:
-    """Position of the first depth-0 ``AS`` token, or None if there is none."""
-    for token in iter_tokens(text, limit=64):
+    """Position of the first depth-0 ``AS`` token, or None if there is none.
+
+    Unbounded on purpose: a reporting procedure can declare dozens of parameters
+    and dozens of output columns before its body starts, and a token limit here
+    would report a body separator that is merely far away as one that is missing.
+    """
+    for token in iter_tokens(text, limit=None):
         if not token.quoted and token.depth == 0 and token.word == "AS":
             return token.pos
     return None
@@ -59,4 +64,4 @@ def _body_start(text: str) -> int | None:
 def _selectable(body: str) -> bool:
     """A procedure is selectable exactly when its body contains SUSPEND, which is
     how the engine sets RDB$PROCEDURE_TYPE — and what firebird-lib's stub checks."""
-    return any(t.word == "SUSPEND" and not t.quoted for t in iter_tokens(body, limit=100_000))
+    return any(t.word == "SUSPEND" and not t.quoted for t in iter_tokens(body, limit=None))

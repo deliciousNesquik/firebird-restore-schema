@@ -78,9 +78,13 @@ class Classification:
 
 
 def _head(text: str) -> list[Token]:
-    """Tokens before the body: everything from the first depth-0 ``AS`` is dropped."""
+    """Tokens before the body: everything from the first depth-0 ``AS`` is dropped.
+
+    Unbounded, because the head itself can be long: a routine's parameters come
+    before its ``AS``, and ``EXTERNAL NAME … ENGINE`` — the only thing that tells
+    a UDR from a PSQL routine — comes after them."""
     out: list[Token] = []
-    for token in iter_tokens(text, limit=48):
+    for token in iter_tokens(text, limit=None):
         if out and not token.quoted and token.depth == 0 and token.word == "AS":
             break
         out.append(token)
