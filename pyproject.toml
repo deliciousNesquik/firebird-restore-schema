@@ -1,6 +1,6 @@
 [project]
 name = "fb-restore"
-version = "1.0.0"
+version = "1.0.1"
 description = "Apply a Firebird schema from a tree of .sql files or one script"
 readme = "README.md"
 requires-python = ">=3.11"
