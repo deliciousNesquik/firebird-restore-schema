@@ -77,6 +77,17 @@ def test_the_number_applied_after_a_retry_is_named(capsys):
 
 # ------------------------------------------------------------------ failure blocks
 
+def test_a_synthesised_header_is_told_apart_from_its_routine(capsys):
+    """Both carry the same file and line, so a routine that fails twice — once as
+    the header, once as the body — must not read as one file reported twice."""
+    body = failure("CREATE OR ALTER PROCEDURE P AS BEGIN X = 1; END", kind="procedure", name="P")
+    header = Failure(Planned(body.planned.stmt, Phase.ROUTINE_STUB, "procedure", "P",
+                             synthetic=True), body.verdict, body.message, body.evidence, 1)
+    report.print_failures(Outcome(failures=[header, body]))
+    lines = [line for line in capsys.readouterr().err.splitlines() if "procedure P" in line]
+    assert len(lines) == 2 and sum("(header)" in line for line in lines) == 1
+
+
 def test_a_failure_block_names_the_place_and_quotes_the_engine(capsys):
     report.print_failures(Outcome(failures=[failure()]))
     text = capsys.readouterr().err

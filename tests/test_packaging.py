@@ -46,3 +46,6 @@ def test_the_release_workflow_builds_what_the_readme_promises():
     # and the build environment should not even install it.
     assert "--collect-all firebird.lib" not in workflow
     assert "--no-default-groups --group build" in workflow
+    # A binary can be had without tagging: a tag publishes a release, and a release
+    # nobody has run yet is how a known-broken binary gets published.
+    assert "workflow_dispatch" in workflow and "upload-artifact" in workflow

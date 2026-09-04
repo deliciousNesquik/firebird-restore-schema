@@ -65,7 +65,12 @@ class Failure:
 
     @property
     def where(self) -> str:
+        """Where to look in the input. A synthesised header carries its routine's
+        own origin, so without saying so the report shows two identical lines for
+        one file — as it did on a real restore."""
         what = f"{self.planned.kind} {self.planned.name}".strip()
+        if self.planned.synthetic:
+            what += " (header)"
         return f"{self.planned.stmt.origin}  {what}".rstrip()
 
 
