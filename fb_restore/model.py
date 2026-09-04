@@ -23,6 +23,13 @@ CATEGORY_KEYS: tuple[str, ...] = (
     "table", "index", "function", "view", "procedure", "package", "trigger",
 )
 
+# What --type accepts, from fb-dump's own aliases: the same words its --list prints.
+TYPE_ALIASES: dict[str, str] = {
+    **{key: key for key in CATEGORY_KEYS},
+    "external-function": "external_function", "udf": "external_function",
+    "sequence": "generator", "proc": "procedure",
+}
+
 
 class Phase(IntEnum):
     """Where a statement belongs in an *apply* order.
@@ -121,8 +128,9 @@ class Plan:
     """The whole input, in apply order."""
 
     statements: tuple[Planned, ...]
-    dialect: int | None = None    # from SET SQL DIALECT n
-    charset: str | None = None    # from "-- Default character set: X"
+    dialect: int | None = None      # from SET SQL DIALECT n
+    charset: str | None = None      # from "-- Default character set: X"
+    missing: tuple[str, ...] = ()   # names asked for that the input does not define
 
     def executable(self) -> tuple[Planned, ...]:
         return tuple(p for p in self.statements if p.executable)

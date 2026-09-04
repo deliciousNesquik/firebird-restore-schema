@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass, field
-from typing import TextIO
+from typing import Sequence, TextIO
 
-from . import log
+from . import log, select
 from .classify import classify
 from .model import CATEGORY_KEYS, Kind, Origin, Phase, Plan, Planned, Statement
 from .render import render
@@ -64,8 +64,12 @@ class _File:
 
 
 def build(inp: Input, *, stubs: str = "auto", allow_unknown: bool = False,
-          skip: frozenset[str] = frozenset()) -> Plan:
-    """Classify, order and complete the input."""
+          skip: frozenset[str] = frozenset(), names: Sequence[str] = (),
+          type_key: str | None = None, with_database: bool = False) -> Plan:
+    """Classify, order and complete the input.
+
+    ``names``/``type_key`` narrow it to the files those objects are defined in;
+    ``missing`` on the result names what was asked for and not found."""
     files = [_File(source) for source in inp.sources]
     for entry in files:
         try:
@@ -78,6 +82,9 @@ def build(inp: Input, *, stubs: str = "auto", allow_unknown: bool = False,
 
     if inp.tree:
         files.sort(key=lambda f: f.order)
+    missing: tuple[str, ...] = ()
+    if names or type_key is not None:
+        files, missing = _narrow(files, names, type_key, with_database)
     items = [item for entry in files for item in entry.items]
     _refuse(items, allow_unknown)
 
@@ -88,7 +95,36 @@ def build(inp: Input, *, stubs: str = "auto", allow_unknown: bool = False,
         log.info(f"{len(with_stubs) - len(kept)} statement(s) skipped ({', '.join(sorted(skip))})")
 
     ordered = sorted(_renumber(kept), key=lambda p: p.sort_key)   # stable: input order inside a phase
-    return Plan(tuple(ordered), dialect=_dialect(ordered), charset=_charset(ordered))
+    return Plan(tuple(ordered), dialect=_dialect(ordered), charset=_charset(ordered),
+                missing=missing)
+
+
+def _narrow(files: list[_File], names: Sequence[str], type_key: str | None,
+            with_database: bool) -> tuple[list[_File], tuple[str, ...]]:
+    """Keep only the files the requested objects live in.
+
+    The database-level file is kept either way, but stripped to its directives
+    unless ``--with-database``: its dialect and character set are what preflight
+    compares against, while applying database-wide grants to somebody who asked
+    for two tables would be a surprise."""
+    chosen = select.keep(files, names, type_key)
+    kept = list(chosen.kept)
+    if chosen.database is not None:
+        database = chosen.database
+        if not with_database:
+            directives = [item for item in database.items if not item.executable]
+            dropped = len(database.items) - len(directives)
+            if dropped:
+                log.info(f"{database.source.name}: {dropped} database-level statement(s) left out; "
+                         f"pass --with-database to apply them too")
+            database = _File(database.source, directives)
+        kept.insert(0, database)
+    for name in chosen.missing:
+        log.warning(f"not found in the tree: {name}")
+    if names:
+        log.info("a selected object's references to objects outside the selection cannot be "
+                 "satisfied and will be reported as failures")
+    return kept, tuple(chosen.missing)
 
 
 def _planned(stmt: Statement) -> Planned:

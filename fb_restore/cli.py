@@ -23,12 +23,12 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from . import __version__, log, plan as planner
+from . import __version__, log, plan as planner, select
 from . import config
 from . import source as sources
 from .engine import DEFER_CAP, RETRY_ROUNDS, Engine, Outcome
 from .errors import Verdict
-from .model import Phase, Plan, Planned
+from .model import TYPE_ALIASES, Phase, Plan, Planned
 
 EXIT_OK, EXIT_INFRA, EXIT_USAGE, EXIT_PARTIAL = 0, 1, 2, 3
 PROGRESS_EVERY = 500
@@ -46,6 +46,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("source", metavar="SOURCE",
                    help="fb-dump tree directory, script file, or - for stdin")
+    p.add_argument("names", nargs="*", metavar="NAME",
+                   help="object names to apply; none = everything in SOURCE (tree only)")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     verbosity = p.add_mutually_exclusive_group()
     verbosity.add_argument("-q", "--quiet", action="store_true", help="errors only")
@@ -91,10 +93,26 @@ def _build_parser() -> argparse.ArgumentParser:
                           "server does not have the same users")
     run.add_argument("--encoding", metavar="ENC", default="utf-8-sig",
                      help="how the input is decoded [default utf-8-sig]")
+
+    sel = p.add_argument_group("selection")
+    sel.add_argument("--type", metavar="TYPE", choices=sorted(TYPE_ALIASES),
+                     help=f"restrict NAME to one category: {', '.join(sorted(TYPE_ALIASES))}")
+    sel.add_argument("--with-database", action="store_true",
+                     help="with NAME given, also apply the database-level file (its comment and "
+                          "database-wide grants); its dialect and character set are read either way")
     return p
 
 
 def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    selecting = bool(args.names) or args.type is not None
+    if selecting and not Path(args.source).is_dir():
+        # A script carries no object for its GRANT statements — the classifier can
+        # tell what kind of statement it is, not whose it is — so selecting from
+        # one would silently leave the selected objects without their rights.
+        parser.error("NAME and --type need a tree directory: in a script, grants cannot be "
+                     "attributed to the object they belong to")
+    if args.with_database and not selecting:
+        parser.error("--with-database only means something together with NAME")
     if args.plan:
         for flag in ("strict", "force", "write_failed"):
             if getattr(args, flag):
@@ -127,7 +145,9 @@ def _read(args: argparse.Namespace) -> tuple[sources.Input | None, int]:
 def _plan(args: argparse.Namespace, found: sources.Input) -> tuple[Plan | None, int]:
     try:
         result = planner.build(found, stubs=args.stubs, allow_unknown=args.allow_unknown,
-                               skip=_skipped(args.skip))
+                               skip=_skipped(args.skip), names=args.names,
+                               type_key=select.resolve_type(args.type) if args.type else None,
+                               with_database=args.with_database)
     except planner.PlanError as exc:
         log.error(str(exc))
         return None, EXIT_USAGE
@@ -136,7 +156,7 @@ def _plan(args: argparse.Namespace, found: sources.Input) -> tuple[Plan | None, 
         log.debug(traceback.format_exc())
         return None, EXIT_INFRA
     if not result.statements:
-        log.error("the input contains no statements")
+        log.error("nothing to apply" if args.names else "the input contains no statements")
         return None, EXIT_PARTIAL
     return result, EXIT_OK
 
@@ -250,5 +270,6 @@ def main(argv: list[str] | None = None) -> int:
         planner.write_plan(result)
         phases = len({p.phase for p in result.statements if p.phase is not None})
         log.info(f"{len(result.statements):,} statement(s) in {phases} phase(s)")
-        return EXIT_OK
-    return run_restore(args, result)
+        return EXIT_PARTIAL if result.missing else EXIT_OK
+    code = run_restore(args, result)
+    return EXIT_PARTIAL if code == EXIT_OK and result.missing else code

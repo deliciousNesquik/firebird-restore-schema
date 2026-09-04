@@ -19,9 +19,28 @@ from pathlib import Path
 
 from .model import CATEGORY_KEYS
 
+_UNSAFE_CHARS = set('/\\:*?"<>|')
+_RESERVED_STEMS = ({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+                   | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)})
+
 MANIFEST = ".fb-dump.toml"
 LAYOUT_VERSION = 1
 STDIN = "-"
+
+
+def safe_component(name: str) -> str:
+    """What fb-dump makes of an object name when it becomes a file name.
+
+    Copied from ``fb_dump.layout`` (tests/test_contract.py compares them), because
+    matching a requested name against a file name has to go through exactly the
+    same transformation. It is lossy — ``A/B`` and ``A_B`` land on the same file —
+    which is why a match is only ever a candidate until the DDL confirms it.
+    """
+    safe = "".join("_" if (ch in _UNSAFE_CHARS or ord(ch) < 32) else ch for ch in name.strip())
+    safe = safe.rstrip(". ") or "_"
+    if safe.split(".", 1)[0].upper() in _RESERVED_STEMS:
+        safe += "_"
+    return safe
 
 
 class SourceError(Exception):
