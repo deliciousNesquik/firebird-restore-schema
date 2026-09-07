@@ -106,6 +106,15 @@ CAPTURED: list[tuple[str, tuple[str, int, tuple[int, ...]], Verdict]] = [
                       isc.CODES["isc_random"])), Verdict.HOPELESS),
     ("a malformed parameter list (defaults must be last)",
      ("42000", -204, (isc.CODES["isc_dsql_error"], isc.CODES["isc_sqlerr"])), Verdict.RETRY),
+    # Captured against a live server with a second session holding an uncommitted
+    # CREATE TABLE for the same name. Under NO WAIT the engine does not report this
+    # as isc_lock_conflict but as a unique-key violation on RDB$RELATIONS, and three
+    # of the four codes are not in isc.TABLE at all — which is exactly the case the
+    # inverted classification is for: retrying is right, because once the other
+    # transaction ends the statement either succeeds or says "already exists".
+    ("a table another session created and has not committed",
+     ("23000", -607, (isc.CODES["isc_no_meta_update"], 336397286, 335544665, 335545072)),
+     Verdict.RETRY),
 ]
 
 
