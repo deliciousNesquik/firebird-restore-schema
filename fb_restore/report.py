@@ -52,7 +52,11 @@ def summarise(out: Outcome, total: int) -> None:
     if out.stopped_early:
         log.warning("Retrying was cut short by a limit, so some of the failures below might "
                     "have been resolvable.")
-    if not out.ok and out.phases_committed:
+    if not out.ok and out.phases_committed and out.applied:
+        # Only when something actually landed. A phase can commit an empty batch —
+        # a one-statement run whose statement failed commits its phase all the same —
+        # and telling the operator to drop a database that is still untouched is worse
+        # than saying nothing.
         log.warning("The phases before it stay committed: the target is NOT empty any more.")
         log.warning("Drop and recreate it before running fb-restore again.")
 

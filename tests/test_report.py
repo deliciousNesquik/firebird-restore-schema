@@ -49,6 +49,17 @@ def test_a_partial_run_says_what_is_durable(capsys):
     assert "Drop and recreate it" in text
 
 
+def test_a_run_that_applied_nothing_does_not_claim_the_target_is_dirty(capsys):
+    """A phase commits even when every statement in it failed, so a one-statement
+    run reports "1 phase(s) committed" with nothing applied. Sending the operator
+    off to drop an untouched database would be a lie — seen for real while proving
+    NO WAIT against a second session holding the same CREATE TABLE."""
+    report.summarise(Outcome(applied=0, failures=[failure()], phases_committed=[Phase.TABLE]), 1)
+    text = capsys.readouterr().err
+    assert "NOT empty any more" not in text
+    assert "Drop and recreate it" not in text
+
+
 def test_a_failed_commit_names_the_phase_and_says_what_was_done(capsys):
     """It must not read as "one statement failed": Firebird raised it at commit
     time, on behalf of the whole phase."""
