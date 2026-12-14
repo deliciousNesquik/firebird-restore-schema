@@ -258,13 +258,13 @@ PSQL recovery without `SET TERM` (default on, always warns, requires the text to
 **Files:** Create: `src/FirebirdRestoreSchema/Classify.cs`. Test: `ClassifyTests.cs`.
 **Port source:** `fb_restore/classify.py` (the decision table keyed by leading words, head-only).
 
-- [ ] **Step 1: Failing tests** — the table as data: every input kind → Phase; directives
+- [x] **Step 1: Failing tests** — the table as data: every input kind → Phase; directives
       (`SET SQL DIALECT`, `SET NAMES`) are read as data, never classified; unrecognized →
       `Unknown` (usage error at plan time); `DROP`, `CREATE DATABASE`, `CONNECT` → refusal
       before any walk; DML recognized explicitly, planned last without a flag; a `CREATE`
       inside a procedure body does not reclassify (head-only); the corpus reaches all 22 phases
       (the predecessor's coverage test).
-- [ ] **Step 2:** FAIL. **Step 3:** port. **Step 4:** PASS. Commit: `feat: head-only phase classifier`.
+- [x] **Step 2:** FAIL. **Step 3:** port. **Step 4:** PASS. Commit: `feat: head-only phase classifier`.
 
 ### Task R1.6: Stub synthesis (C2)
 
