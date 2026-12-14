@@ -132,14 +132,14 @@ per the decision table; AOT publish clean.
 
 ### Phase R2 — Engine and error verdicts (offline, fakes only)
 
-Tasks (detail at phase start): the verdict table ported from `fb_restore/errors.py` + `isc.py`,
+- [x] Tasks (detail at phase start): the verdict table ported from `fb_restore/errors.py` + `isc.py`,
 seeded with the real `(sqlstate, sqlcode, gds_codes)` tuples captured from a live server
 (`fb-restore/tests/test_errors.py::CAPTURED`), with the umbrella and hopeless rules as tests;
-the `Tx` fake recording committed vs pending separately (the only way to prove offline what a
-rollback leaves behind); `Engine.apply` — one transaction per phase, in-phase fixed point, the
-two-level retry (in-phase, then a global drain after every phase) with the guards, fatal codes
-stopping the run (C3, C4); commit-failure replay per statement — `_isolate` (attribution, R2's
-own test); `write_failed` producing an executable script and exit 3.
+- [x] the `Tx` fake recording committed vs pending separately (the only way to prove offline what a
+- [x] rollback leaves behind); `Engine.apply` — one transaction per phase, in-phase fixed point, the
+- [x] two-level retry (in-phase, then a global drain after every phase) with the guards, fatal codes
+- [x] stopping the run (C3, C4); commit-failure replay per statement — `_isolate` (attribution, R2's
+- [x] own test); `write_failed` producing an executable script and exit 3.
 Exit: engine behavior fully proven on fakes; a rollback leaves exactly the pre-phase state; the
 retry loop terminates while the failing count shrinks.
 
