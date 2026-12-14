@@ -20,6 +20,11 @@ the C# fb-restore starts at 2.0.0 and replaces the Python fb-restore 1.x line on
   reconstructed tree, and through the pipe — under NativeAOT. Two contract corrections the goldens
   forced over the predecessor: the synthesized stub body is the dump's single-line `BEGIN END`, and
   the dump's modern-form table triggers (`ON <relation>`, no FOR) classify as DML.
+- Phase R3, the live half: the provider module (the only one that knows FirebirdClient) with the
+  writable no-wait transaction options and the probe, the preflight (dialect fatal, charset
+  warning, emptiness fatal unless --force, and the target's default `SQL SECURITY` warning), the
+  full apply path through the CLI with the exit-code contract 0/1/2/3. Everything is proven
+  offline over the provider seams; the first live contact is the owner's R5 gate.
 - Phase R2, the engine and the error verdicts, proven offline on transaction fakes: one transaction
   per phase with no savepoints, the in-phase fixed point and the drain after every phase, the round
   and defer-cap guards, strict mode, and the commit-failure replay that attributes an error to its
