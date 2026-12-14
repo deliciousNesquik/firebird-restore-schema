@@ -309,12 +309,12 @@ drifting).
 **Port source:** `fb_restore/plan.py` (walk in fb-dump order → classify → recover stub-pairs →
 add synthesized stubs → `--skip` → stable sort by Phase, stable within phase).
 
-- [ ] **Step 1: Failing tests** — a tree and its equivalent script produce **the same ordered
+- [x] **Step 1: Failing tests** — a tree and its equivalent script produce **the same ordered
       plan** (the predecessor's equivalence test); routine headers precede bodies regardless of
       input order; DDL/database triggers come last so they fire on nothing; `--skip NAME` removes
       the object's whole file; the sort is stable (equal phases keep input order); **the engine
       never sorts — this is the only sort site** (assertion test carried from the predecessor).
-- [ ] **Step 2:** FAIL. **Step 3:** port. **Step 4:** PASS. Commit: `feat: dependency-ordered plan builder`.
+- [x] **Step 2:** FAIL. **Step 3:** port. **Step 4:** PASS. Commit: `feat: dependency-ordered plan builder`.
 
 ### Task R1.10: `--plan` and the contract goldens (C7 — the contract tests, named)
 
