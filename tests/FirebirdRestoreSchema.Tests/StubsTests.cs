@@ -12,7 +12,7 @@ public class StubsTests
             "CREATE PROCEDURE P (A INT) AS BEGIN X = A; END", Phase.Routine, "procedure"));
 
         Assert.NotNull(stub);
-        Assert.Equal("CREATE OR ALTER PROCEDURE P (A INT)\nAS\nBEGIN\nEND", stub.Text);
+        Assert.Equal("CREATE OR ALTER PROCEDURE P (A INT)\nAS\nBEGIN END", stub.Text);
         Assert.True(stub.Psql);
         Assert.Equal(Kind.Sql, stub.Kind);
         // the stub keeps its statement's identity: same source, line and index
@@ -22,13 +22,15 @@ public class StubsTests
     }
 
     [Fact]
-    public void A_selectable_procedure_gets_a_suspend_body()
+    public void The_stub_body_is_the_dumps_single_line_begin_end()
     {
+        // The dump's script carries selectable stubs as "BEGIN END" too — the contract goldens
+        // pinned it; the predecessor's SUSPEND variant broke the byte contract.
         var stub = Stubs.StubFor(Planned(
             "CREATE PROCEDURE P RETURNS (B INT) AS BEGIN SUSPEND; END", Phase.Routine, "procedure"));
 
         Assert.NotNull(stub);
-        Assert.EndsWith("BEGIN\n  SUSPEND;\nEND", stub.Text);
+        Assert.Equal("CREATE OR ALTER PROCEDURE P RETURNS (B INT)\nAS\nBEGIN END", stub.Text);
     }
 
     [Fact]
@@ -38,7 +40,7 @@ public class StubsTests
             "CREATE FUNCTION F (A INT) RETURNS INT DETERMINISTIC AS BEGIN END", Phase.Routine, "function"));
 
         Assert.NotNull(stub);
-        Assert.StartsWith("CREATE OR ALTER FUNCTION F (A INT) RETURNS INT\nAS\nBEGIN\nEND", stub.Text);
+        Assert.StartsWith("CREATE OR ALTER FUNCTION F (A INT) RETURNS INT\nAS\nBEGIN END", stub.Text);
         Assert.DoesNotContain("DETERMINISTIC", stub.Text);
     }
 
@@ -52,7 +54,7 @@ public class StubsTests
         var stub = Stubs.StubFor(Planned(sql, Phase.Routine, "procedure"));
 
         Assert.NotNull(stub);
-        Assert.StartsWith("CREATE OR ALTER PROCEDURE P\nAS\nBEGIN\nEND", stub.Text);
+        Assert.StartsWith("CREATE OR ALTER PROCEDURE P\nAS\nBEGIN END", stub.Text);
     }
 
     [Fact]
@@ -65,7 +67,7 @@ public class StubsTests
 
         Assert.NotNull(stub);
         // the cut happened at the real AS, past every one of the 40 parameters
-        Assert.Contains("P39 INT)\nAS\nBEGIN\nEND", stub.Text);
+        Assert.Contains("P39 INT)\nAS\nBEGIN END", stub.Text);
         Assert.StartsWith("CREATE OR ALTER PROCEDURE P", stub.Text);
     }
 
@@ -76,7 +78,7 @@ public class StubsTests
             "CREATE PROCEDURE P (\"AS\" INT) AS BEGIN END", Phase.Routine, "procedure"));
 
         Assert.NotNull(stub);
-        Assert.Equal("CREATE OR ALTER PROCEDURE P (\"AS\" INT)\nAS\nBEGIN\nEND", stub.Text);
+        Assert.Equal("CREATE OR ALTER PROCEDURE P (\"AS\" INT)\nAS\nBEGIN END", stub.Text);
     }
 
     [Theory]

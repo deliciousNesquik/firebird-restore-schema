@@ -20,7 +20,10 @@ public static class Stubs
     /// The header-only form of a PSQL routine, or null when there is nothing to make. Null for a
     /// package (its header statement already *is* the stub), for a routine in an external engine
     /// (header-only by nature), and for a body whose separator cannot be found — that last one is
-    /// what the deferred retries are for.
+    /// what the deferred retries are for. The body is the dump's own stub spelling — <c>BEGIN END</c>
+    /// on one line, selectable or not — which the contract goldens pinned: the Python predecessor's
+    /// <c>BEGIN\nEND</c> / <c>BEGIN SUSPEND; END</c> spelled its stubs differently from the dump's
+    /// script, and the byte contract with the dump wins.
     /// </summary>
     public static Statement? StubFor(Planned planned)
     {
@@ -51,9 +54,8 @@ public static class Stubs
             header = header[..^Deterministic.Length].TrimEnd();
         }
 
-        var body = Selectable(text[cut.Value..]) ? "BEGIN\n  SUSPEND;\nEND" : "BEGIN\nEND";
         var origin = new Origin(planned.Stmt.Origin.Source, planned.Stmt.Origin.Line, planned.Stmt.Origin.Index);
-        return new Statement($"{header}\nAS\n{body}", true, origin);
+        return new Statement($"{header}\nAS\nBEGIN END", true, origin);
     }
 
     /// <summary>
@@ -73,11 +75,4 @@ public static class Stubs
         }
         return null;
     }
-
-    /// <summary>
-    /// A procedure is selectable exactly when its body contains SUSPEND, which is how the engine sets
-    /// RDB$PROCEDURE_TYPE — and what the dump's stub carries.
-    /// </summary>
-    private static bool Selectable(string body) =>
-        Script.IterTokens(body, limit: null).Any(t => t.Word == "SUSPEND" && !t.Quoted);
 }
