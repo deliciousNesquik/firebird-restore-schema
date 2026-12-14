@@ -145,17 +145,17 @@ retry loop terminates while the failing count shrinks.
 
 ### Phase R3 — Live connection, preflight, selection, reports
 
-Tasks (detail at phase start): the provider module — the **only** importer of
-`FirebirdSql.Data.FirebirdClient` (C8); the transaction factory with explicit writable options
-and its options-asserting test; `probe`; preflight as a pure function (C5): reachable, Firebird
-3.0+, dialect mismatch fatal, charset mismatch warning, user objects fatal unless `--force`,
-the `SQL SECURITY` default warning (S2's read path; the trigger threshold — warn always vs only
-when the target's default differs from `INVOKER` — is settled in this phase's detail plan);
-selection end-to-end (C6): unknown-grantee
-and outside-selection reporting, never silent; reports (C10): summaries, failure listing, the
-no-SQL-on-stderr and determinism tests (two identical runs → identical stderr); config
-(`FB_DATABASE, ISC_USER, ISC_PASSWORD`-style env, no `--isolation` — the restore always uses its
-writable RC+RV+NO WAIT); full CLI wiring with the exit-code contract.
+- [x] Tasks (detail at phase start): the provider module — the **only** importer of
+- [x] `FirebirdSql.Data.FirebirdClient` (C8); the transaction factory with explicit writable options
+- [x] and its options-asserting test; `probe`; preflight as a pure function (C5): reachable, Firebird
+- [x] 3.0+, dialect mismatch fatal, charset mismatch warning, user objects fatal unless `--force`,
+- [x] the `SQL SECURITY` default warning (S2's read path; the trigger threshold settled by S2:
+warn only when the target's default is DEFINER);
+- [x] selection end-to-end (C6): unknown-grantee
+- [x] and outside-selection reporting, never silent; reports (C10): summaries, failure listing, the
+- [x] no-SQL-on-stderr and determinism tests (two identical runs → identical stderr); config
+- [x] (`FB_DATABASE, ISC_USER, ISC_PASSWORD`-style env, no `--isolation` — the restore always uses its
+- [x] writable RC+RV+NO WAIT); full CLI wiring with the exit-code contract.
 Exit: end-to-end apply against fakes through the real CLI seams; preflight table-driven tests
 green; `--plan` still opens no connection.
 
