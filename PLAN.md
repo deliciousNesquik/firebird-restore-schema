@@ -273,10 +273,10 @@ PSQL recovery without `SET TERM` (default on, always warns, requires the text to
 `rpartition`; `CREATE OR ALTER`; no `DETERMINISTIC`; body `BEGIN END`, or
 `BEGIN SUSPEND; END` when `SUSPEND` present).
 
-- [ ] **Step 1: Failing tests** — procedure/function/package-header stubs; the 30+-parameter
+- [x] **Step 1: Failing tests** — procedure/function/package-header stubs; the 30+-parameter
       procedure stubs correctly (finder, not peek); `DETERMINISTIC` stripped; `SUSPEND` →
       `BEGIN SUSPEND; END`; a stub is never produced for a statement already headless.
-- [ ] **Step 2:** FAIL. **Step 3:** port. **Step 4:** PASS. Commit: `feat: routine stub synthesis`.
+- [x] **Step 2:** FAIL. **Step 3:** port. **Step 4:** PASS. Commit: `feat: routine stub synthesis`.
 
 ### Task R1.7: Source — tree, file, stdin (C1)
 
