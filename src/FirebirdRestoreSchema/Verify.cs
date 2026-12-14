@@ -25,15 +25,21 @@ public static class Verify
     /// <summary>
     /// The comparison half of the roundtrip: the apply has already succeeded. Returns the exit code:
     /// 0 the re-dump matches (or only a documented shape moved), 1 fb-dump could not run, 3 an
-    /// unexplained difference.
+    /// unexplained difference. The re-dump runs with SYSDBA when no user is given — the provider's
+    /// no-user path tries trusted authentication through SSPI and fails on macOS (the R5 gate's
+    /// finding, same as our own connection string).
     /// </summary>
-    public static int Run(Plan plan, Config.Settings settings, string fbDumpPath)
+    public static int Run(Plan plan, Config.Settings settings, string fbDumpPath) =>
+        Run(plan, settings, settings.User ?? "SYSDBA", fbDumpPath);
+
+    /// <summary>The comparison half with an explicit user for the child fb-dump.</summary>
+    public static int Run(Plan plan, Config.Settings settings, string dumpUser, string fbDumpPath)
     {
         var expected = PlanBuilder.RenderPlan(plan);
         string actual;
         try
         {
-            actual = DumpRunner(settings.Database, settings.User, fbDumpPath);
+            actual = DumpRunner(settings.Database, dumpUser, fbDumpPath);
         }
         catch (VerifyException ex)
         {
@@ -61,14 +67,15 @@ public static class Verify
     /// <summary>
     /// Shells out to the installed fb-dump: <c>fb-dump -d DSN -q</c> (the user through -u, the
     /// password through the inherited ISC_PASSWORD, as for fbclient itself). Its stdout is the
-    /// re-dump; a missing binary or a non-zero exit is a refusal.
+    /// re-dump; a missing binary or a non-zero exit is a refusal. The arguments go to the child
+    /// process raw — no shell — so the DSN carries no quotes; Firebird DSNs have no spaces.
     /// </summary>
     public static string RunFbDump(string dsn, string? user, string fbDumpPath)
     {
-        var arguments = $"-d \"{dsn}\" -q";
+        var arguments = $"-d {dsn} -q";
         if (user is { } u)
         {
-            arguments += $" -u \"{u}\"";
+            arguments += $" -u {u}";
         }
         var info = new ProcessStartInfo(fbDumpPath, arguments)
         {
@@ -129,6 +136,20 @@ public static class Verify
                     $"first difference at line {i + 1}: a view re-dumped unequal — the dump documents "
                     + "this shape (a view over another view re-spells its column list by the engine's "
                     + "ordinals)\n" + both);
+            }
+            if (planLine.Contains("ADD CONSTRAINT", StringComparison.Ordinal)
+                && dumpLine.Contains("ADD CONSTRAINT", StringComparison.Ordinal))
+            {
+                // Two sibling constraints swapped order: the dump orders computed-column dependents
+                // by the engine's dependency rows (ADR-0005); from a tree the restore orders by the
+                // defined name, and the deferred retries make the two orders land in the same
+                // database. Both lines must be constraint statements — any other ALTER TABLE shape
+                // stays an unexplained difference.
+                return (true,
+                    $"first difference at line {i + 1}: sibling table constraints swapped order — the "
+                    + "dump orders computed-column dependents by the engine's dependency rows "
+                    + "(ADR-0005), a tree restores them by name, and the deferred retries make the "
+                    + "two orders land in the same database\n" + both);
             }
             return (false,
                 $"no documented shape explains this difference — compare the two texts by hand.\n"

@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using FirebirdSql.Data.FirebirdClient;
 
@@ -100,13 +101,18 @@ public static class Db
         """;
 
     internal const string InfoSql = """
-        select mon$sql_dialect, mon$page_size, mon$character_set_name, mon$version
+        select mon$sql_dialect, mon$page_size
           from mon$database
         """;
 
-    // Firebird 4+: the database-wide default for objects without their own clause. On 3.0 the
-    // table does not exist and the read returns null — under the engine default, nothing to warn about.
-    internal const string SqlSecuritySql = "select rdb$sql_security from rdb$database";
+    // The database-level facts in one row: the default character set, the default SQL SECURITY for
+    // objects without their own clause (Firebird 4+; on 3.0 the columns are null — under the engine
+    // default nothing to warn about), and the engine version from the system context.
+    internal const string DatabaseSql = """
+        select rdb$character_set_name, rdb$sql_security,
+               rdb$get_context('SYSTEM','ENGINE_VERSION')
+          from rdb$database
+        """;
 
     /// <summary>The seams: only as wide as ADO.NET, no provider type crosses either.</summary>
     internal static Func<string, IDbConnection> ConnectionFactory { get; set; } = cs => new FbConnection(cs);
@@ -138,16 +144,39 @@ public static class Db
     };
 
     /// <summary>
-    /// The provider's connection string: the DSN as given (alias, path, host/port prefix — the
-    /// provider splits them), character set and dialect from the settings, pooling off (a restore
-    /// holds its attachment for one run and lets go). The dialect is fixed before the connection is
-    /// made and read-only after — how an input's SET SQL DIALECT is honoured.
+    /// The provider's connection string. The DSN as given — alias, path, host/port prefix — split
+    /// the way the provider's own builder spells it: the host and port into DataSource/Port, the rest
+    /// into Database. A bare alias or path connects through DataSource=localhost with the port the
+    /// caller's DSN carried (FirebirdClient's default is 3050; our private servers are not).
+    /// Pooling off: a restore holds its attachment for one run and lets go. The dialect is fixed
+    /// before the connection is made and read-only after — how an input's SET SQL DIALECT is honoured.
     /// </summary>
     public static string ConnectionString(Config.Settings settings, int? dialect)
     {
+        var database = settings.Database;
+        string host = "localhost";
+        var port = 3050;
+        var colon = database.LastIndexOf(':');
+        if (colon >= 0 && !Uri.IsWellFormedUriString(database, UriKind.Absolute))
+        {
+            var prefix = database[..colon];
+            database = database[(colon + 1)..];
+            var slash = prefix.LastIndexOf('/');
+            if (slash >= 0)
+            {
+                host = prefix[..slash];
+                port = int.Parse(prefix[(slash + 1)..], CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                host = prefix;
+            }
+        }
         var builder = new FbConnectionStringBuilder
         {
-            Database = settings.Database,
+            DataSource = host,
+            Port = port,
+            Database = database,
             Charset = settings.Charset,
             Pooling = false,
             Dialect = dialect ?? 3,
@@ -155,6 +184,13 @@ public static class Db
         if (settings.User is { } user)
         {
             builder.UserID = user;
+        }
+        else
+        {
+            // No user given: Firebird's own default is SYSDBA (isql does the same). The provider's
+            // no-user path tries trusted authentication through SSPI, which on macOS probes secur32
+            // and fails — the R5 live gate's finding; an explicit SYSDBA keeps the SRP path.
+            builder.UserID = "SYSDBA";
         }
         if (settings.Password is { } password)
         {
@@ -178,6 +214,7 @@ public static class Db
         }
         catch (Exception ex)
         {
+            Log.Debug(ex.StackTrace ?? ex.ToString());
             throw new ConnectException($"cannot connect to {settings.Database}: {ex.Message}");
         }
         try
@@ -198,13 +235,13 @@ public static class Db
     /// <summary>Read what the target is, before writing anything to it.</summary>
     public static Target Probe(IDbConnection connection)
     {
-        var (dialect, pageSize, charset, version) = ReadInfo(connection);
+        var (dialect, pageSize) = ReadMon(connection);
+        var (charset, security, version) = ReadDatabase(connection);
         var engine = ParseEngine(version);
         if (engine != 0 && engine < EngineMin)
         {
             throw new ConnectException($"Firebird {engine} is out of scope; fb-restore needs 3.0 or newer");
         }
-        var security = ReadDefaultSqlSecurity(connection);
         var objects = ExistingObjects(connection, engine);
         return new Target(dialect, charset, engine, pageSize, security, objects);
     }
@@ -222,7 +259,7 @@ public static class Db
         return found;
     }
 
-    private static (int Dialect, int PageSize, string Charset, string Version) ReadInfo(IDbConnection connection)
+    private static (int Dialect, int PageSize) ReadMon(IDbConnection connection)
     {
         try
         {
@@ -237,9 +274,7 @@ public static class Db
             }
             return (
                 Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture),
-                Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture),
-                reader.IsDBNull(2) ? "" : reader.GetValue(2).ToString()?.Trim() ?? "",
-                reader.IsDBNull(3) ? "" : reader.GetValue(3).ToString() ?? "");
+                Convert.ToInt32(reader.GetValue(1), CultureInfo.InvariantCulture));
         }
         catch (ConnectException)
         {
@@ -252,24 +287,33 @@ public static class Db
         }
     }
 
-    private static bool? ReadDefaultSqlSecurity(IDbConnection connection)
+    private static (string Charset, bool? Security, string Version) ReadDatabase(IDbConnection connection)
     {
         try
         {
             using var transaction = TransactionFactory(connection, ReadOptions());
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = SqlSecuritySql;
+            command.CommandText = DatabaseSql;
             using var reader = command.ExecuteReader();
-            return reader.Read() && !reader.IsDBNull(0) ? Convert.ToBoolean(reader.GetValue(0)) : null;
+            if (!reader.Read())
+            {
+                throw new ConnectException("cannot read the target's RDB$DATABASE: it answered no rows");
+            }
+            return (
+                reader.IsDBNull(0) ? "" : reader.GetValue(0).ToString()?.Trim() ?? "",
+                reader.IsDBNull(1) ? null : Convert.ToBoolean(reader.GetValue(1)),
+                reader.IsDBNull(2) ? "" : reader.GetValue(2).ToString()?.Trim() ?? "");
+        }
+        catch (ConnectException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
-            // Firebird 3 has no RDB$DATABASE: its default is the engine default (INVOKER), which is
-            // exactly the no-warning case. Anything else that cannot be read is left silent too —
-            // a warning we cannot ground in a read would be a guess.
-            Log.Debug($"the target's default SQL SECURITY could not be read: {ex.Message}");
-            return null;
+            // a database-level read that fails is the engine default (INVOKER) until proven otherwise
+            Log.Debug($"the target's database-level facts could not be read: {ex.Message}");
+            return ("", null, "");
         }
     }
 
@@ -297,9 +341,10 @@ public static class Db
         }
     }
 
-    private static readonly Regex VersionRegex = new("V(\\d+\\.\\d+)", RegexOptions.Compiled);
+    private static readonly Regex VersionRegex = new("(\\d+\\.\\d+)", RegexOptions.Compiled);
 
-    /// <summary>"WI-V5.0.3.1047" → 5.0; no recognisable version → 0, and the engine floor is not checked.</summary>
+    /// <summary>"WI-V5.0.3.1047" or the engine context's "5.0.3" → 5.0; no recognisable version → 0,
+    /// and the engine floor is not checked.</summary>
     public static double ParseEngine(string version)
     {
         var match = VersionRegex.Match(version);
@@ -316,7 +361,25 @@ public static class Db
     {
         private readonly FbException _exception = exception;
 
-        public string Message => _exception.Message;
+        // The engine's own words, including the detail lines the provider stacks into the inner
+        // exceptions ("SQL error code = …", "Column unknown …") — the predecessor's describe read
+        // the same multi-line text from the driver.
+        public string Message
+        {
+            get
+            {
+                var sb = new StringBuilder();
+                for (var e = (Exception?)_exception; e is not null; e = e.InnerException)
+                {
+                    var line = e.Message.Trim();
+                    if (line.Length > 0 && !sb.ToString().Contains(line))
+                    {
+                        sb.AppendLine(line);
+                    }
+                }
+                return sb.ToString().TrimEnd();
+            }
+        }
 
         public string? SqlState => _exception.SQLSTATE;
 

@@ -1,5 +1,4 @@
 version = 1
-database = "DATABASE.sql"
 
 [dirs]
 role = "01_ROLES"

@@ -31,6 +31,20 @@ the C# fb-restore starts at 2.0.0 and replaces the Python fb-restore 1.x line on
   is named and passes, anything else is an unexplained difference). The CI matrix (three OS, zero
   warnings, serial suite, NativeAOT publish per push, no Firebird) and the README pair (EN source,
   RU mirror) round out the release-facing surface.
+- Phase R5, the live gate (2026-12-14, `docs/live-gate-2026-12-14.md`): the fixture re-seeded and
+  re-recorded live (the goldens grew the ADR-0005 dependency pair); L1 passed — 190/190 statements
+  applied to a live Firebird 5.0.3 in 21 phases, and `--verify` proved its re-dump byte-for-byte
+  equal to the plan; L3 passed — `--plan` reproduces the live fb-dump dump byte for byte; the
+  Python predecessor applied the same script (190/190) and its database re-dumped equal. Findings
+  fixed: the provider's no-user path fails on macOS through SSPI (the user now defaults to
+  SYSDBA, isql's own default), the catalog facts read from `RDB$DATABASE` (not the invented
+  MON$DATABASE columns), and the verify's child fb-dump gets an explicit user.
+- Phase R4, the proof and the packaging: `--verify SCRATCH_DSN` — apply to the owner's
+  pre-existing empty scratch, dump it with the installed fb-dump binary, byte-compare with the
+  plan; a difference is classified against the shapes the dump documents (a view re-dumped unequal
+  is named and passes, anything else is an unexplained difference). The CI matrix (three OS, zero
+  warnings, serial suite, NativeAOT publish per push, no Firebird) and the README pair (EN source,
+  RU mirror) round out the release-facing surface.
 - Phase R2, the engine and the error verdicts, proven offline on transaction fakes: one transaction
   per phase with no savepoints, the in-phase fixed point and the drain after every phase, the round
   and defer-cap guards, strict mode, and the commit-failure replay that attributes an error to its

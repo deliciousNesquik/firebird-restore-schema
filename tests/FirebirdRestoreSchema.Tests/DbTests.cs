@@ -220,9 +220,8 @@ public class DbTests : IDisposable
     public void Probe_assembles_the_target_from_the_catalog()
     {
         var connection = new FakeAdoConnection();
-        connection.Results[Db.InfoSql] =
-            [[3, 8192, "UTF8", "WI-V5.0.3.1047"]];
-        connection.Results[Db.SqlSecuritySql] = [[true]];
+        connection.Results[Db.InfoSql] = [[3, 8192]];
+        connection.Results[Db.DatabaseSql] = [["UTF8", true, "5.0.3"]];
         connection.Results[Db.ObjectsSql] =
             [
                 ["table", "OLD_A"],
@@ -247,8 +246,8 @@ public class DbTests : IDisposable
     public void Probe_refuses_an_engine_below_the_floor()
     {
         var connection = new FakeAdoConnection();
-        connection.Results[Db.InfoSql] = [[1, 1024, "NONE", "WI-V2.6.1"]];
-        connection.Results[Db.SqlSecuritySql] = [[null]];
+        connection.Results[Db.InfoSql] = [[1, 1024]];
+        connection.Results[Db.DatabaseSql] = [["NONE", null, "2.6.1"]];
         connection.Results[Db.ObjectsSql] = [];
 
         var ex = Assert.Throws<ConnectException>(() => Db.Probe(connection));
@@ -260,8 +259,8 @@ public class DbTests : IDisposable
     public void A_firebird3_target_has_no_default_sql_security_to_read()
     {
         var connection = new FakeAdoConnection();
-        connection.Results[Db.InfoSql] = [[3, 4096, "NONE", "WI-V3.0.11"]];
-        connection.Results[Db.SqlSecuritySql] = [[null]];
+        connection.Results[Db.InfoSql] = [[3, 4096]];
+        connection.Results[Db.DatabaseSql] = [["NONE", null, "3.0.11"]];
         connection.Results[Db.ObjectsSql] = [];
 
         var target = Db.Probe(connection);

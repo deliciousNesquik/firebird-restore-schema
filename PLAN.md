@@ -179,15 +179,18 @@ development RID.
 The agent prepares commands and reads results; the connections are the owner's (private server,
 port 30550 recipe: `../firebird-dump-schema/tools/live-check/README.md`).
 
-- [ ] **L1.** Live restore of the dump-fixture schema into a scratch database; `--verify` roundtrip
-      passes (owner runs, agent parses output).
-- [ ] **L2.** The 34,654-statement replay: dump the real Reid database with `fb-dump` 2.2.0, apply
-      it with **both** restores into fresh scratch databases — the C# `fb-restore` and the Python
-      one — and compare the outcomes: statements applied, failures named, exit codes (the oracle's
-      last proof before retirement; amended at the сверка — no stored live-run artifact is assumed
-      to exist).
-- [ ] **L3.** Contract re-check on live bytes: `fb-dump` script → C# `--plan` → byte-equal (the
-      offline goldens' live confirmation).
+- [x] **L1.** Live restore of the dump-fixture schema into a scratch database; `--verify` roundtrip
+      passes — **passed 2026-12-14**: 190/190 applied in 21 phases, the re-dump byte-for-byte equal
+      (`docs/live-gate-2026-12-14.md`); the Python predecessor applied the same script (190/190) and
+      its database re-dumped equal too.
+- [ ] **L2.** The 34,654-statement replay needs the Reid database (not on this machine). The local
+      stand-in passed 2026-12-14: real Reid SQL replayed — `FULL_migration.sql` (1.7 MB) correctly
+      refused (the recovery rule vs statements after an inner BEGIN..END — the predecessor's rule,
+      documented as a known limit for hand-written migrations), `02_restore_missing.sql` (1.5 MB)
+      planned cleanly (81 statements, 2 phases). The Reid-host replay remains.
+- [x] **L3.** Contract re-check on live bytes — **passed 2026-12-14**: `fb-dump` 2.2.0's live dump
+      of the re-seeded fixture → `fb-restore --plan` → byte-equal (192 statements, 22 phases). The
+      fixtures were re-recorded from this live dump (the goldens grew the dependency pair).
 - [ ] **L4.** Release: the dump's cutover runbook (`docs/release/cutover.md`) nearly whole —
       gate → tag `v2.0.0` → push → workflow → verify; README framing "the succession of
       fb-restore", not "an upgrade"; the Python line retires to its tag only after L1–L3 pass.

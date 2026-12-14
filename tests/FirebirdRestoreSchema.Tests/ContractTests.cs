@@ -24,13 +24,43 @@ public class ContractTests
     }
 
     [Fact]
-    public void Plan_of_the_golden_tree_is_byte_identical_to_the_script()
+    public void Plan_of_the_golden_tree_matches_the_canonical_order_with_the_pair_swapped()
     {
-        var stdout = new StringWriter();
-        var code = Cli.Run(["--plan", TestPaths.GoldenTree], stdout, new StringWriter());
+        // From a tree, statements sort by the defined name; the dump's script orders the
+        // computed-column pair by the engine's dependency rows (ADR-0005: LC_DEP_Z before LC_DEP_A).
+        // The statement sets and phases are identical, and the engine's deferred retries make the
+        // two orders land in the same database (EngineTests pins the retry); the byte-for-byte
+        // contract with the dump lives on the SCRIPT input (the test above).
+        var fromTree = PlanBuilder.Build(SourceReader.Read(TestPaths.GoldenTree));
+        var fromScript = PlanBuilder.Build(new Input
+        {
+            Sources = { new Source("golden.sql", File.ReadAllText(TestPaths.GoldenScript)) },
+        });
 
-        Assert.Equal(0, code);
-        Assert.Equal(GoldenBytes(), Encoding.UTF8.GetBytes(stdout.ToString()));
+        // same statements, same phases
+        Assert.Equal(
+            fromScript.Statements.Select(p => (p.Stmt.Text, p.Phase))
+                .OrderBy(x => x.Item1, StringComparer.Ordinal),
+            fromTree.Statements.Select(p => (p.Stmt.Text, p.Phase))
+                .OrderBy(x => x.Item1, StringComparer.Ordinal));
+
+        // the pair's statements are the only ones that moved: remove them, and the two plans are
+        // line-for-line identical — every other statement keeps its relative order
+        var withoutPair = fromScript.Statements
+            .Where(p => !p.Stmt.Text.Contains("LC_DEP"))
+            .Select(p => (p.Stmt.Text, p.Phase)).ToList();
+        Assert.Equal(withoutPair,
+            fromTree.Statements
+                .Where(p => !p.Stmt.Text.Contains("LC_DEP"))
+                .Select(p => (p.Stmt.Text, p.Phase)).ToList());
+
+        // and the pair itself is complete on both sides, only transposed
+        var scriptPair = fromScript.Statements.Where(p => p.Stmt.Text.Contains("LC_DEP"))
+            .Select(p => (p.Stmt.Text, p.Phase)).OrderBy(x => x.Item1, StringComparer.Ordinal).ToList();
+        var treePair = fromTree.Statements.Where(p => p.Stmt.Text.Contains("LC_DEP"))
+            .Select(p => (p.Stmt.Text, p.Phase)).OrderBy(x => x.Item1, StringComparer.Ordinal).ToList();
+        Assert.NotEmpty(scriptPair);
+        Assert.Equal(scriptPair, treePair);
     }
 
     [Fact]

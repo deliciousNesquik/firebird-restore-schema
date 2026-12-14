@@ -56,4 +56,13 @@
     <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="10.0.16" />
   </ItemGroup>
 
+  <!--
+    The whole provider assembly survives trimming: the R5 live gate found the 10.0.16-compiled binary
+    probing secur32 (the provider's Windows error-formatter path) where an untrimmed probe connected
+    cleanly — a pack-version trimming difference that cost the managed path. Trimming the provider
+    saves kilobytes and breaks connections; preserve it wholesale.
+  -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="FirebirdSql.Data.FirebirdClient" />
+  </ItemGroup>
 </Project>
