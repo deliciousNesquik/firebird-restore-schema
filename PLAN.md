@@ -328,14 +328,14 @@ actually cover the script and the three tree presets** — this plan assumes the
 coverage is thinner, the missing pieces are recorded live and that part becomes an owner step.
 (Otherwise the recording touches no database.)
 
-- [ ] **Step 1: Record goldens** — the dump-fixture script and three trees (numbered/plain/flat
+- [x] **Step 1: Record goldens** — the dump-fixture script and three trees (numbered/plain/flat
       presets), each through both recorders; every file byte-compared `fb-dump` vs Python `--plan`
       first (the two recorders must agree, else the fixture is wrong — stop and investigate).
-- [ ] **Step 2: Failing tests** — `--plan <golden>` stdout bytes == the recorder's script bytes,
+- [x] **Step 2: Failing tests** — `--plan <golden>` stdout bytes == the recorder's script bytes,
       for every golden, both recorders; `--plan` with names on a script → usage error naming the
       tree-only rule; `--plan` opens no connection (no provider types touched — seam test);
       `--version` → `fb-restore 2.0.0\n`, exit 0; stdout no-`\r` sweep.
-- [ ] **Step 3:** implement the offline CLI (parse → validate → source → plan → write stdout;
+- [x] **Step 3:** implement the offline CLI (parse → validate → source → plan → write stdout;
       `Unknown` → exit 2 with file and line). **Step 4:** PASS; AOT publish clean; the binary's
       `--plan` byte-compares too. Commit: `feat: --plan with contract goldens from fb-dump and fb-restore`.
 
