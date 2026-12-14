@@ -104,7 +104,7 @@ public static class PlanBuilder
         var withStubs = AddStubs(items, stubs, tree: input.Tree);
         var skipSet = skip?.ToHashSet(StringComparer.Ordinal) ?? [];
         var kept = withStubs
-            .Where(p => !skipSet.Contains(p.Category) && !skipSet.Contains(PhaseName(p.Phase)))
+            .Where(p => !skipSet.Contains(p.Category) && !skipSet.Contains(Model.PhaseName(p.Phase)))
             .ToList();
         if (skipSet.Count > 0)
         {
@@ -400,26 +400,6 @@ public static class PlanBuilder
         {
             Stmt = item.Stmt with { Origin = item.Stmt.Origin with { Index = index } },
         }).ToList();
-
-    /// <summary>The phase's name as the skip vocabulary spells it: lower case, underscores.</summary>
-    private static string PhaseName(Phase? phase)
-    {
-        if (phase is null)
-        {
-            return "";
-        }
-        var name = phase.ToString()!;
-        var sb = new System.Text.StringBuilder(name.Length + 4);
-        for (var i = 0; i < name.Length; i++)
-        {
-            if (i > 0 && char.IsUpper(name[i]))
-            {
-                sb.Append('_');
-            }
-            sb.Append(char.ToLowerInvariant(name[i]));
-        }
-        return sb.ToString();
-    }
 
     private static int? DialectOf(List<Planned> items)
     {

@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace FirebirdRestoreSchema;
 
 /// <summary>
@@ -8,6 +10,26 @@ namespace FirebirdRestoreSchema;
 /// </summary>
 public static class Model
 {
+    /// <summary>The phase's name as the skip vocabulary and the reports spell it: lower case, underscores.</summary>
+    public static string PhaseName(Phase? phase)
+    {
+        if (phase is null)
+        {
+            return "";
+        }
+        var name = phase.ToString()!;
+        var sb = new StringBuilder(name.Length + 4);
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (i > 0 && char.IsUpper(name[i]))
+            {
+                sb.Append('_');
+            }
+            sb.Append(char.ToLowerInvariant(name[i]));
+        }
+        return sb.ToString();
+    }
+
     /// <summary>
     /// Sort key of a statement with no phase: after everything fb-dump can emit. Not a member of
     /// <see cref="Phase"/> — the enum stays byte-identical to the dump's.
