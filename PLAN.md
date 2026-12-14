@@ -284,11 +284,11 @@ PSQL recovery without `SET TERM` (default on, always warns, requires the text to
 **Port source:** `fb_restore/source.py` (Manifest: `version`, `dirs`, `database` only; unknown
 manifest version refused; tree walk in fb-dump order).
 
-- [ ] **Step 1: Failing tests** — a tree (with `.fb-dump.toml`) reads in category order; a single
+- [x] **Step 1: Failing tests** — a tree (with `.fb-dump.toml`) reads in category order; a single
       script file reads whole; `"-"` reads stdin; manifest `version = 2` → refusal; a missing
       manifest → refusal that says the tree needs one; POSIX separators only in tree-relative
       paths, no `\r`, no BOM tolerated in input.
-- [ ] **Step 2:** FAIL. **Step 3:** port (Tomlyn for the manifest). **Step 4:** PASS.
+- [x] **Step 2:** FAIL. **Step 3:** port (Tomlyn for the manifest). **Step 4:** PASS.
       Commit: `feat: dump artifact source — tree, script, stdin`.
 
 ### Task R1.8: Render (C7, contract)
