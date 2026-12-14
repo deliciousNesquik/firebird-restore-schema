@@ -23,6 +23,8 @@ public sealed record Args(
     string Encoding,
     string? Type,
     bool WithDatabase,
+    string? Verify,
+    string FbDumpPath,
     bool Quiet,
     bool Verbose);
 
@@ -66,6 +68,9 @@ public static class Cli
         + "  --skip PHASE[,PHASE...]  leave whole phases out, e.g. --skip grant,comment\n"
         + "  --encoding ENC           how the input is decoded [default utf-8-sig]\n"
         + "  --type TYPE              restrict NAME to one category\n"
+        + "  --verify SCRATCH_DSN     apply to a pre-existing empty scratch database, dump it with\n"
+        + "                           the installed fb-dump, and byte-compare with the plan\n"
+        + "  --fb-dump PATH           the fb-dump binary --verify runs [default: fb-dump]\n"
         + "  --with-database          with NAME given, also apply the database-level file\n"
         + "  -q, --quiet              errors only\n"
         + "  -v, --verbose            debug output\n"
@@ -132,6 +137,11 @@ public static class Cli
         {
             Log.Error(args.Names.Count > 0 ? "nothing to apply" : "the input contains no statements");
             return ExitPartial;
+        }
+
+        if (args.Verify is { } scratch)
+        {
+            return RunVerify(args, plan, scratch);
         }
 
         if (!args.Plan)
@@ -219,6 +229,69 @@ public static class Cli
         return runCode == ExitOk && plan.Missing.Count > 0 ? ExitPartial : runCode;
     }
 
+    /// <summary>
+    /// The proof: apply to the pre-existing empty scratch the owner gave, dump the scratch with the
+    /// installed fb-dump, and byte-compare with the plan. A failed apply is reported like a real
+    /// run's failure (exit 3, no dump attempted); a difference in a documented shape is named and
+    /// passes; anything else is an unexplained difference (exit 3).
+    /// </summary>
+    private static int RunVerify(Args args, Plan plan, string scratch)
+    {
+        Config.Settings settings;
+        try
+        {
+            settings = Config.Resolve(n => Environment.GetEnvironmentVariable(n),
+                database: scratch, user: args.User, role: args.Role, charset: args.Charset);
+        }
+        catch (ConfigException ex)
+        {
+            Log.Error(ex.Message);
+            return ExitUsage;
+        }
+
+        ISession? session = null;
+        Outcome outcome;
+        try
+        {
+            try
+            {
+                session = Db.SessionFactory(settings, plan.Dialect);
+            }
+            catch (ConnectException ex)
+            {
+                Log.Error(ex.Message);
+                return ExitInfra;
+            }
+
+            var findings = Preflight.Inspect(plan, session.Target, force: args.Force);
+            Report.Findings(findings);
+            if (findings.Any(f => f.Fatal))
+            {
+                return ExitInfra;
+            }
+
+            var runnable = plan.Executable().ToList();
+            Log.Info($"Applying {runnable.Count} statement(s) to the scratch database"
+                     + (args.Strict ? " (strict)" : ""));
+            outcome = new Engine(session.Tx, strict: args.Strict, retryRounds: args.RetryRounds,
+                deferCap: Engine.DeferCap).Apply(plan.Statements);
+        }
+        finally
+        {
+            session?.Dispose();
+        }
+
+        if (!outcome.Ok)
+        {
+            Report.Summarise(outcome, plan.Executable().Count());
+            Report.PrintFailures(outcome, args.MaxErrors);
+            Log.Error("verify: the scratch apply itself failed, so there is nothing to compare");
+            return outcome.Fatal is { Verdict: Verdict.Fatal } ? ExitInfra : ExitPartial;
+        }
+
+        return Verify.Run(plan, settings, args.FbDumpPath);
+    }
+
     private static (Plan? Plan, int Code) BuildPlan(Input found, Args args)
     {
         string? typeKey = null;
@@ -290,6 +363,8 @@ public static class Cli
             bool force = false;
             bool allowUnknown = false;
             bool withDatabase = false;
+            string? verify = null;
+            var fbDumpPath = "fb-dump";
             bool quiet = false;
             bool verbose = false;
             var retryRounds = 10;
@@ -326,6 +401,8 @@ public static class Cli
                         case "force": force = true; break;
                         case "allow-unknown": allowUnknown = true; break;
                         case "with-database": withDatabase = true; break;
+                        case "verify": verify = inline ?? Next(arg, i++); break;
+                        case "fb-dump": fbDumpPath = inline ?? Next(arg, i++); break;
                         case "database": database = inline ?? Next(arg, i++); break;
                         case "user": user = inline ?? Next(arg, i++); break;
                         case "role": role = inline ?? Next(arg, i++); break;
@@ -434,6 +511,12 @@ public static class Cli
                 if (strict) throw new UsageException("--strict makes no sense with --plan, which never touches a database");
                 if (force) throw new UsageException("--force makes no sense with --plan, which never touches a database");
                 if (writeFailed is not null) throw new UsageException("--write-failed makes no sense with --plan, which never touches a database");
+                if (verify is not null) throw new UsageException("--verify makes no sense with --plan, which never touches a database");
+            }
+            if (verify is not null)
+            {
+                if (database is not null) throw new UsageException("--verify applies to the scratch database it is given; -d would apply to a different target");
+                if (names.Count > 0 || type is not null) throw new UsageException("--verify proves the whole input; selection is for real targets");
             }
             if (writeFailed is not null && writeFailed != "-" && source != "-"
                 && Path.GetFullPath(writeFailed) == Path.GetFullPath(source))
@@ -443,7 +526,7 @@ public static class Cli
 
             return new Args(source, names, database, user, role, charset, plan, strict, force,
                 retryRounds, writeFailed, maxErrors, stubs, allowUnknown, skip, encoding, type,
-                withDatabase, quiet, verbose);
+                withDatabase, verify, fbDumpPath, quiet, verbose);
         }
 
         private static (string Name, string? Inline) SplitInline(string text)
