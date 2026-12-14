@@ -20,3 +20,9 @@ the C# fb-restore starts at 2.0.0 and replaces the Python fb-restore 1.x line on
   reconstructed tree, and through the pipe — under NativeAOT. Two contract corrections the goldens
   forced over the predecessor: the synthesized stub body is the dump's single-line `BEGIN END`, and
   the dump's modern-form table triggers (`ON <relation>`, no FOR) classify as DML.
+- Phase R2, the engine and the error verdicts, proven offline on transaction fakes: one transaction
+  per phase with no savepoints, the in-phase fixed point and the drain after every phase, the round
+  and defer-cap guards, strict mode, and the commit-failure replay that attributes an error to its
+  own statement. The inverted error classification — anything not known fatal is retried — pinned by
+  the predecessor's live-captured corpus and the R0 spike's NO WAIT numbers. write_failed renders
+  the failed statements as a runnable script; the summary says what is durable.
