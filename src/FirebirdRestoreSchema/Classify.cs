@@ -314,9 +314,12 @@ public static class Classifier
     }
 
     /// <summary>
-    /// DML triggers run first, DDL and database triggers last. fb-dump writes FOR &lt;relation&gt; for a
-    /// DML trigger and never for the others, so that word decides. Anything unrecognised goes to the
-    /// late phase: a trigger created there can be wrong, but it cannot fire on the rest of the restore.
+    /// DML triggers run first, DDL and database triggers last. The dump writes table triggers in the
+    /// modern form — <c>ACTIVE AFTER UPDATE POSITION 1 ON &lt;relation&gt;</c>, no FOR — which the
+    /// contract goldens pinned (the predecessor's rule knew only the FOR form and filed the modern
+    /// ones late); a FOR in a hand-edited file is the legacy form. A database trigger carries ON with
+    /// a connection/transaction event. Anything unrecognised goes to the late phase: a trigger
+    /// created there can be wrong, but it cannot fire on the rest of the restore.
     /// </summary>
     private static Phase TriggerPhase(string[] rest)
     {
@@ -327,6 +330,10 @@ public static class Classifier
         if (rest.Contains("ON") && rest.Any(DbTriggerEvents.Contains))
         {
             return Phase.TriggerDdl;
+        }
+        if (rest.Contains("ON") && rest.Any(e => e is "INSERT" or "UPDATE" or "DELETE"))
+        {
+            return Phase.Trigger;
         }
         return Phase.TriggerDdl;
     }

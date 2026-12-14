@@ -223,7 +223,9 @@ public class ClassifyTests
     [Theory]
     [InlineData("CREATE TRIGGER TR FOR T ACTIVE BEFORE INSERT AS BEGIN END", Phase.Trigger)]
     [InlineData("CREATE TRIGGER TR ACTIVE ON CONNECT AS BEGIN END", Phase.TriggerDdl)]
-    [InlineData("CREATE TRIGGER TR ACTIVE BEFORE INSERT OR UPDATE ON T AS BEGIN END", Phase.TriggerDdl)]
+    [InlineData("CREATE TRIGGER TR ACTIVE AFTER UPDATE POSITION 1 ON T AS BEGIN END", Phase.Trigger)]
+    [InlineData("CREATE TRIGGER TR ACTIVE BEFORE INSERT OR UPDATE ON T AS BEGIN END", Phase.Trigger)]
+    [InlineData("CREATE TRIGGER TR ACTIVE BEFORE ANY DDL STATEMENT AS BEGIN END", Phase.TriggerDdl)]
     [InlineData("CREATE TRIGGER TR AS BEGIN END", Phase.TriggerDdl)] // unrecognised → late: it cannot fire on the rest
     public void Trigger_tails_decide_the_phase(string sql, Phase expected)
     {
