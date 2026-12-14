@@ -123,7 +123,6 @@ phase's own exit criteria. R2–R5 each start with their detailed TDD plan writt
 - [x] **S3. Record outcomes** in `SPIKES.md` here (moves into `docs/adr/` at repo birth).
 
 ### Phase R1 — Offline core (detailed in Part B)
-
 Scaffold, ExitCode/Log, model (Phase verbatim), splitter, classifier, stubs, source/manifest,
 render (copied from the dump's C#), `plan.build`, offline selection, contract goldens, `--plan`
 CLI end-to-end. **No database code.**
@@ -210,8 +209,9 @@ Config/scaffolding — agreed TDD exception; one smoke test proves the toolchain
       project, `Program.cs` calls `Cli.Main(args)` returning `int`.
 - [ ] **Step 2:** csproj flags per Global Constraints on both projects (`IsAotCompatible`,
       `Nullable`, `TreatWarningsAsErrors`, `InvariantGlobalization=false`); `global.json` pins the SDK.
-- [ ] **Step 3:** smoke test (`Test_toolchain_runs`); `dotnet test` → 1 passed; `dotnet build` →
-      0 warnings. Commit: `chore: scaffold .NET 10 solution`.
+- [x] **Step 3:** smoke test (`Test_toolchain_runs`); `dotnet test` → 1 passed; `dotnet build` →
+      0 warnings. Commit: `chore: scaffold .NET 10 solution`. (The LogScope file lands with R1.2's
+      commit so every commit builds.)
 
 ### Task R1.2: ExitCode + Log (C10)
 
@@ -220,21 +220,21 @@ Test: `tests/FirebirdRestoreSchema.Tests/LogTests.cs`. **Port source:** the dump
 copied verbatim (the Python predecessor copies it from the same place — the C# copy is *more*
 faithful than the Python one).
 
-- [ ] **Step 1: Failing tests** — `Info_goes_to_stderr_with_tag_and_newline`
+- [x] **Step 1: Failing tests** — `Info_goes_to_stderr_with_tag_and_newline`
       (`"[INFO] hello\n"` exact, no `\r`); level gating (Quiet/Normal/Verbose); exit codes
       `{0,1,2,3}`; every emit ends flush.
-- [ ] **Step 2:** FAIL. **Step 3:** copy. **Step 4:** PASS. Commit: `feat: exit codes and stderr log`.
+- [x] **Step 2:** FAIL. **Step 3:** copy. **Step 4:** PASS. Commit: `feat: exit codes and stderr log`.
 
 ### Task R1.3: The model — Phase, Statement, Planned, Plan (C2)
 
 **Files:** Create: `src/FirebirdRestoreSchema/Phase.cs`, `Model.cs`. Test: `ModelTests.cs`.
 **Port source:** `fb_restore/model.py` (which itself is the dump's frozen list).
 
-- [ ] **Step 1: Failing tests** — `Enum.GetNames<Phase>()` equals the 22-name list ending
+- [x] **Step 1: Failing tests** — `Enum.GetNames<Phase>()` equals the 22-name list ending
       `…TriggerDdl, Comment, Grant` with `(int)Phase.Grant == 21`; `Statement` carries
       `(Sql, Psql)`; `Planned` carries `(Statement, Phase)`; `Plan` is ordered; `Kind` and `LAST`
       (the `--allow-unknown` bin) exist with the predecessor's semantics.
-- [ ] **Step 2:** FAIL. **Step 3:** port. **Step 4:** PASS. Commit: `feat: phase enum and statement model`.
+- [x] **Step 2:** FAIL. **Step 3:** port. **Step 4:** PASS. Commit: `feat: phase enum and statement model`.
 
 ### Task R1.4: The splitter (C1)
 
@@ -243,13 +243,13 @@ faithful than the Python one).
 (`'…'`, `q'{…}'`, `"…"`, `--`, `/* */`), `SET TERM` parsed at the boundary without lookahead,
 PSQL recovery without `SET TERM` (default on, always warns, requires the text to end in `END`).
 
-- [ ] **Step 1: Failing tests** — the decision-table as data: a procedure with **30+ parameters**
+- [x] **Step 1: Failing tests** — the decision-table as data: a procedure with **30+ parameters**
       splits with its stub found (the `iter_tokens` limit trap, Review focus 3); apostrophe inside
       `q'{…}'` does not split the statement; a `'…'` string containing `;` does not split;
       line/block comments containing `;` and `^` do not split; `SET TERM ^ ;` … `^` … `SET TERM ; ^`
       round-trips; PSQL recovery warns and refuses non-`END`-terminated input; every statement
       carries its `(line, column)` origin for the exit-2 messages.
-- [ ] **Step 2:** FAIL. **Step 3:** port; the *find* paths take no limit — assert this by
+- [x] **Step 2:** FAIL. **Step 3:** port; the *find* paths take no limit — assert this by
       construction (the 30+-parameter test is the pin). **Step 4:** PASS.
       Commit: `feat: statement splitter with term, literals and psql recovery`.
 
