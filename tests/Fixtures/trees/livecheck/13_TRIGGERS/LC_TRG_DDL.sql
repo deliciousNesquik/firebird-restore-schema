@@ -1,0 +1,12 @@
+SET TERM ^ ;
+
+CREATE OR ALTER TRIGGER LC_TRG_DDL ACTIVE AFTER CREATE TABLE OR ALTER TABLE
+AS
+BEGIN
+    /* nothing */
+END
+^
+
+SET TERM ; ^
+
+COMMENT ON TRIGGER LC_TRG_DDL IS 'fires after a table is created or altered';

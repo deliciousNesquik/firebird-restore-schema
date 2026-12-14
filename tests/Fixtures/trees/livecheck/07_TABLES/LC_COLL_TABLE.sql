@@ -1,0 +1,5 @@
+CREATE TABLE LC_COLL_TABLE (
+  V VARCHAR(20) COLLATE LC_COLL
+);
+
+COMMENT ON TABLE LC_COLL_TABLE IS 'a column on the user collation';

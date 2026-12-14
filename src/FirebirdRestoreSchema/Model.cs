@@ -94,7 +94,8 @@ public sealed record Plan(
     IReadOnlyList<Planned> Statements,
     int? Dialect = null,          // from SET SQL DIALECT n
     string? Charset = null,       // from "-- Default character set: X"
-    IReadOnlyList<string>? Missing = null)  // names asked for that the input does not define
+    // Default null! — Build always supplies it; the ad-hoc constructions in tests that omit it never read it.
+    IReadOnlyList<string> Missing = null!)    // names asked for that the input does not define
 {
     /// <summary>The statements a restore would send to the server: directives and comments are not.</summary>
     public IEnumerable<Planned> Executable() => Statements.Where(p => p.Executable);

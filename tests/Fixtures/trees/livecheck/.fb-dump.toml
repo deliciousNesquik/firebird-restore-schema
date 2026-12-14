@@ -1,0 +1,17 @@
+version = 1
+database = "DATABASE.sql"
+
+[dirs]
+role = "01_ROLES"
+collation = "02_COLLATIONS"
+external_function = "03_EXTERNAL_FUNCTIONS"
+generator = "04_GENERATORS"
+exception = "05_EXCEPTIONS"
+domain = "06_DOMAINS"
+table = "07_TABLES"
+index = "08_INDICES"
+function = "09_FUNCTIONS"
+view = "10_VIEWS"
+procedure = "11_PROCEDURES"
+package = "12_PACKAGES"
+trigger = "13_TRIGGERS"

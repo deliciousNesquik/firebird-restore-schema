@@ -1,0 +1,6 @@
+CREATE TABLE LC_EXT EXTERNAL FILE 'lc_ext.dat' (
+  A INTEGER,
+  B VARCHAR(10)
+);
+
+COMMENT ON TABLE LC_EXT IS 'an external table';

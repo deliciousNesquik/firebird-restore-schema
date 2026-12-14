@@ -127,12 +127,14 @@ public static class PlanBuilder
         Renderer.Render(plan.Statements.Select(p => (p.Stmt.Text, p.Stmt.Psql)));
 
     /// <summary>
-    /// Print the plan exactly as fb-dump prints its single script, trailing newline included: the two
-    /// outputs are meant to be diffable.
+    /// Print the plan exactly as fb-dump prints its single script — the two outputs are byte-equal,
+    /// trailing newline included (render already ends in one). The Python predecessor's print added a
+    /// second trailing newline, putting its --plan one byte off the dump's script; the succession
+    /// pins the dump's bytes.
     /// </summary>
     public static int WritePlan(Plan plan, TextWriter? stream = null)
     {
-        (stream ?? Console.Out).Write(RenderPlan(plan) + "\n");
+        (stream ?? Console.Out).Write(RenderPlan(plan));
         return plan.Statements.Count;
     }
 

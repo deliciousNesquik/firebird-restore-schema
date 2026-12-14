@@ -81,7 +81,6 @@ public class ModelTests
             new(new Statement("-- note", false, origin, Kind.Comment), null, "", "", Executable: false),
             new(new Statement("SET TERM ^ ;", false, origin, Kind.Directive), null, "", "", Executable: false),
         ]);
-
         Assert.Equal(3, plan.Statements.Count);
         Assert.Single(plan.Executable());
     }

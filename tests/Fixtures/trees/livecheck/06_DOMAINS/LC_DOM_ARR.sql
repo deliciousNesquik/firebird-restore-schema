@@ -1,0 +1,3 @@
+CREATE DOMAIN LC_DOM_ARR AS INTEGER [1:3, 0:4];
+
+COMMENT ON DOMAIN LC_DOM_ARR IS 'a two-dimensional array, INTEGER [1:3, 0:4]';
