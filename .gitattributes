@@ -1,0 +1,8 @@
+# Everything git recognizes as text is stored with LF and checked out with LF, whatever the platform.
+# The sources carry output text verbatim — the usage text is a raw string literal — and a CRLF checkout
+# would put "\r" into what fb-dump prints.
+* text=auto eol=lf
+
+# Fixtures under tests/Fixtures are test input kept exactly as recorded (manifests, later DDL dumps); git
+# must not touch their line endings on checkout or commit.
+tests/Fixtures/** -text

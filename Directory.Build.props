@@ -1,0 +1,14 @@
+<Project>
+
+  <!-- Settings shared by every project in the repo. Project-specific settings live in the .csproj files. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Explicit on purpose: fb-restore renders Unicode identifiers, so it needs full ICU, not invariant mode. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

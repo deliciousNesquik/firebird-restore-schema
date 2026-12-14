@@ -1,0 +1,19 @@
+root = true
+
+# Defaults for everything editors touch: UTF-8 without BOM, LF line endings, 4-space indent. Hand-edited sources
+# and config start from the same contract the tool must meet in its output (UTF-8 without BOM, LF).
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+
+# Fixtures are test input kept as recorded; editors must not "fix" them.
+[tests/Fixtures/**]
+charset = unset
+end_of_line = unset
+indent_style = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

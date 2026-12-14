@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The product is firebird-restore-schema; its command and binary stay `fb-restore` (succession continuity), and `FirebirdRestoreSchema` is only the project and namespace name. -->
+    <AssemblyName>fb-restore</AssemblyName>
+    <!-- Enables the trimmer, single-file and AOT analyzers for the NativeAOT publish. Test projects never publish AOT. -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!--
+      The provider's own AOT metadata diagnostics, allowed: IL2104 and IL3053 — the summaries of the
+      FirebirdSql assembly's own trim and AOT analysis warnings — and IL3000, its Assembly.Location read.
+      None is on fb-restore's path, and the native binary is proven to run: the R0 spike applied DDL and
+      committed under NativeAOT. fb-restore's own code is not covered by this: its diagnostics name a
+      member, not an assembly, and stay errors. IL3000 is the exception: suppressed wherever it comes
+      from, fb-restore's code included — so fb-restore's code does not call Assembly.Location.
+      10.3.4 ships no AOT or trimming annotations (checked by the dump's Phase 5 revisit over every TFM
+      assembly the package carries); the suppression stays until the provider annotates — re-check the
+      assembly of whatever version a bump lands.
+    -->
+    <NoWarn>$(NoWarn);IL2104;IL3053;IL3000</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    TOML reader for the tree manifests (.fb-dump.toml) — reading only, the same strict syntax tree the
+    dump validates with: the parsed syntax decides whether a document is TOML, and the TomlTable model
+    supplies the values. A version bump is a reviewed change, not a routine update (the dump pins 2.11.1
+    and its tests hold its diagnostic wording; ours follow at Task R1.7).
+  -->
+  <ItemGroup>
+    <PackageReference Include="Tomlyn" Version="2.11.1" />
+  </ItemGroup>
+
+  <!--
+    The Firebird ADO.NET provider: a managed wire protocol, so the binary needs no fbclient. The R0 spike
+    ran the write path (DDL, commit, lock conflict) under NativeAOT with it. 10.3.4 is the version the
+    dump pins and the spike measured; the assembly is IDPL-licensed. A bump is a reviewed change — the
+    provider carries no AOT/trim annotations, and the seams' tests read its internals.
+  -->
+  <ItemGroup>
+    <PackageReference Include="FirebirdSql.Data.FirebirdClient" Version="10.3.4" />
+  </ItemGroup>
+
+  <!-- Tests pin the seams (connection string, transaction options, the injectable connection) the way the dump's do. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="FirebirdRestoreSchema.Tests" />
+  </ItemGroup>
+
+  <!--
+    NativeAOT compiler and runtime packs, used only by `dotnet publish -p:PublishAot=true`. Tracking the
+    dump's finding: the SDK-pinned pack may carry a GHSA that NU1903 turns into a restore failure under
+    TreatWarningsAsErrors, and mixing pack bands breaks the publish
+    ("Overriding System.Private.CoreLib.dll with a newer version is not supported"). Remove once the
+    pinned SDK resolves a patched compiler itself.
+  -->
+  <ItemGroup>
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="10.0.16" />
+  </ItemGroup>
+
+</Project>

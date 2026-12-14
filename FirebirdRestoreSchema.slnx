@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FirebirdRestoreSchema/FirebirdRestoreSchema.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FirebirdRestoreSchema.Tests/FirebirdRestoreSchema.Tests.csproj" />
+  </Folder>
+</Solution>
