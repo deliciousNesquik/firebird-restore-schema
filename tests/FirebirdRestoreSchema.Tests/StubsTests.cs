@@ -65,7 +65,7 @@ public class StubsTests
 
         Assert.NotNull(stub);
         // the cut happened at the real AS, past every one of the 40 parameters
-        Assert.Contains("P39 INT\nAS\nBEGIN\nEND", stub.Text);
+        Assert.Contains("P39 INT)\nAS\nBEGIN\nEND", stub.Text);
         Assert.StartsWith("CREATE OR ALTER PROCEDURE P", stub.Text);
     }
 
