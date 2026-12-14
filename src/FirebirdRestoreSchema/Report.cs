@@ -17,6 +17,30 @@ namespace FirebirdRestoreSchema;
 /// </summary>
 public static class Report
 {
+    /// <summary>The preflight findings, one line each at their level.</summary>
+    public static void Findings(IEnumerable<Finding> findings)
+    {
+        foreach (var item in findings)
+        {
+            if (item.Level == Finding.Error)
+            {
+                Log.Error(item.Text);
+            }
+            else if (item.Level == Finding.Warning)
+            {
+                Log.Warning(item.Text);
+            }
+            else
+            {
+                Log.Info(item.Text);
+            }
+        }
+    }
+
+    /// <summary>One line per drain round: a heartbeat inside the long ones.</summary>
+    public static void Rounds(int number, int pending, int applied) =>
+        Log.Info($"Retry round {number}: {pending} pending, {applied} applied");
+
     /// <summary>The last word: what was applied, what was not, and what is durable now.</summary>
     public static void Summarise(Outcome outcome, int total)
     {

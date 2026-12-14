@@ -107,13 +107,6 @@ public static class Cli
 
         Log.SetLevel(args.Quiet ? Level.Quiet : args.Verbose ? Level.Verbose : Level.Normal);
 
-        if (!args.Plan)
-        {
-            Log.Error("applying is not wired in this build yet: only --plan exists "
-                      + "(the engine arrives with Phase R2-R3 of the plan)");
-            return ExitInfra;
-        }
-
         Input found;
         try
         {
@@ -141,10 +134,89 @@ public static class Cli
             return ExitPartial;
         }
 
+        if (!args.Plan)
+        {
+            return RunRestore(args, plan);
+        }
+
         PlanBuilder.WritePlan(plan, stdout);
         var phases = plan.Statements.Select(p => p.Phase).OfType<Phase>().Distinct().Count();
         Log.Info($"{plan.Statements.Count} statement(s) in {phases} phase(s)");
         return plan.Missing.Count > 0 ? ExitPartial : ExitOk;
+    }
+
+    /// <summary>Connect, check, apply, report. Port of run_restore.</summary>
+    private static int RunRestore(Args args, Plan plan)
+    {
+        Config.Settings settings;
+        try
+        {
+            settings = Config.Resolve(n => Environment.GetEnvironmentVariable(n),
+                database: args.Database, user: args.User, role: args.Role, charset: args.Charset);
+        }
+        catch (ConfigException ex)
+        {
+            Log.Error(ex.Message);
+            return ExitUsage;
+        }
+
+        ISession? session = null;
+        Outcome outcome;
+        try
+        {
+            try
+            {
+                session = Db.SessionFactory(settings, plan.Dialect);
+            }
+            catch (ConnectException ex)
+            {
+                Log.Error(ex.Message);
+                return ExitInfra;
+            }
+
+            var findings = Preflight.Inspect(plan, session.Target, force: args.Force);
+            Report.Findings(findings);
+            if (findings.Any(f => f.Fatal))
+            {
+                return ExitInfra;
+            }
+
+            var runnable = plan.Executable().ToList();
+            var phases = runnable.Select(p => p.SortKey).Distinct().Count();
+            Log.Info($"Applying {runnable.Count} statement(s) in {phases} phase(s)"
+                     + (args.Strict ? " (strict)" : ""));
+            var position = 0;
+            var engine = new Engine(session.Tx,
+                strict: args.Strict,
+                retryRounds: args.RetryRounds,
+                deferCap: Engine.DeferCap,
+                onPhase: (phase, total, done, deferred) =>
+                {
+                    position++;
+                    var name = phase is null ? "unclassified" : Model.PhaseName(phase);
+                    var tail = deferred > 0 ? $", {deferred} deferred" : "";
+                    Log.Info($"[{position}/{phases}] {name,-14} {done} of {total} applied{tail}");
+                },
+                onRound: Report.Rounds);
+            outcome = engine.Apply(plan.Statements);
+        }
+        finally
+        {
+            session?.Dispose();
+        }
+
+        Report.Summarise(outcome, plan.Executable().Count());
+        Report.PrintFailures(outcome, args.MaxErrors);
+        if (args.WriteFailed is not null && outcome.Failures.Count > 0)
+        {
+            Report.WriteFailed(args.WriteFailed, outcome.Failures, args.Source!, settings.Database);
+        }
+
+        var runCode = outcome.Ok
+            ? ExitOk
+            : outcome.Fatal is { Verdict: Verdict.Fatal } ? ExitInfra : ExitPartial;
+        // a partial selection is what was asked for, not an incomplete result — but missing names are
+        return runCode == ExitOk && plan.Missing.Count > 0 ? ExitPartial : runCode;
     }
 
     private static (Plan? Plan, int Code) BuildPlan(Input found, Args args)
@@ -301,8 +373,8 @@ public static class Cli
                         case "-v": verbose = true; break;
                         case "-d" or "-u" or "-r":
                         {
+                            // Next(arg, i++) leaves i on the value; the loop's i++ moves past it.
                             var value = arg.Length > 2 ? arg[2..] : Next(arg, i++);
-                            if (arg.Length > 2) { /* attached: -dDSN */ } else { i++; }
                             if (arg == "-d") database = value;
                             else if (arg == "-u") user = value;
                             else role = value;
