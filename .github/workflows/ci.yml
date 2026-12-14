@@ -1,0 +1,88 @@
+# ci.yml — the 3-OS matrix: build, test, NativeAOT publish. No Firebird anywhere.
+#
+# The dump's ruling carries over: no Firebird in CI. The offline suite never reaches a socket and
+# runs identically on all three OS — xUnit v3 with the assembly's ParallelizationAttribute(None),
+# the same serial `dotnet test` invocation as local, one job per OS. The live gate needs the private
+# Firebird 5 server and stays the owner's local recipe (the R5 gate, PLAN.md Phase R5). What CI
+# proves instead: every push publishes all three RIDs, which de-risks the release workflow before a
+# tag is ever pushed.
+#
+# The official NativeAOT prerequisites per RID
+# (https://learn.microsoft.com/dotnet/core/deploying/native-aot):
+#   - Ubuntu: the compiler toolchain — the hosted image ships clang;
+#   - Windows: the Visual Studio "Desktop development with C++" workload, carried by the hosted
+#     windows-latest image;
+#   - macOS: the Xcode command line tools, present on the hosted image.
+#
+# Official actions/* only, no third-party actions. The artifact is for inspection only — the
+# release workflow re-publishes at a tag (five RIDs: linux-x64, linux-arm64, osx-arm64, osx-x64,
+# win-x64; the three this matrix carries are the push-time proof, the macOS-Intel and ARM64-Linux
+# publishes ride the linux and macOS runners at release).
+#
+# RID honesty: osx-arm64 is proven locally on every commit (the AGENTS.md gate — the AOT binary's
+# --plan byte-compares with the committed goldens); linux-x64 and win-x64's first proof is this
+# workflow itself, on every push. A failing publish fails the job.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: macos-latest, rid: osx-arm64 }
+          - { os: windows-latest, rid: win-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      publish-dir: src/FirebirdRestoreSchema/bin/Release/net10.0/${{ matrix.rid }}/publish
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
+
+      - name: Build — zero warnings (TreatWarningsAsErrors)
+        run: dotnet build
+
+      - name: Test — the whole serial suite, one job per OS
+        run: dotnet test
+
+      - name: Publish NativeAOT — zero fb-restore diagnostics or the job fails
+        run: dotnet publish src/FirebirdRestoreSchema -c Release -r ${{ matrix.rid }} -p:PublishAot=true
+
+      - name: The binary answers --version
+        shell: bash
+        run: |
+          bin="${{ env.publish-dir }}/fb-restore"
+          [ -x "$bin" ] || bin="$bin.exe"
+          out=$("$bin" --version)
+          echo "$out"
+          case "$out" in
+            "fb-restore "*) ;;
+            *) echo "the binary answered '$out' where a 'fb-restore <version>' was wanted" >&2 ; exit 1 ;;
+          esac
+
+      - name: Upload the binary for inspection (the release workflow re-publishes)
+        uses: actions/upload-artifact@v7
+        with:
+          name: fb-restore-${{ matrix.rid }}
+          path: ${{ env.publish-dir }}

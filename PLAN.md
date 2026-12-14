@@ -161,15 +161,16 @@ green; `--plan` still opens no connection.
 
 ### Phase R4 — Verify and packaging
 
-Tasks (detail at phase start): `--verify SCRATCH_DSN` (C11) — restore into a pre-existing empty
+- [x] Tasks (detail at phase start): `--verify SCRATCH_DSN` (C11) — restore into a pre-existing empty
 scratch database (settled 2026-12-14: the owner's scratch, the fence holds), dump the scratch by
 shelling out to the installed `fb-dump` binary (settled: a documented prerequisite, with a clear
 `[ERROR] fb-dump not found` when absent), byte-compare, and classify any difference against the
 five documented apply shapes (`applying-the-script.md`) so a known divergence is named, not a bare
-failure; the diff classifier is offline-tested with fixture diffs. NativeAOT publish for the five
-RIDs the dump ships — `linux-x64`, `linux-arm64`, `osx-arm64`, `osx-x64`, `win-x64` (C9);
-README EN/RU updated in the same commit (house rule); CI (dump's `ci.yml` as the model);
-LICENSE, `.gitattributes` (goldens `-text`).
+- [x] failure; the diff classifier is offline-tested with fixture diffs. NativeAOT publish for the five
+- [x] RIDs the dump ships — `linux-x64`, `linux-arm64`, `osx-arm64`, `osx-x64`, `win-x64` (C9;
+      osx-arm64 proven locally every commit, the other four first prove themselves in the CI matrix
+      and the release workflow at R5); README EN/RU written together with the CLI (house rule);
+      CI (dump's `ci.yml` as the model); LICENSE, `.gitattributes` (goldens `-text`) — all done.
 Exit: `--verify` proven offline end-to-end with a fake fb-dump stub; publish clean on the
 development RID.
 

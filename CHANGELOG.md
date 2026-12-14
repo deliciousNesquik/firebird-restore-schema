@@ -25,6 +25,12 @@ the C# fb-restore starts at 2.0.0 and replaces the Python fb-restore 1.x line on
   warning, emptiness fatal unless --force, and the target's default `SQL SECURITY` warning), the
   full apply path through the CLI with the exit-code contract 0/1/2/3. Everything is proven
   offline over the provider seams; the first live contact is the owner's R5 gate.
+- Phase R4, the proof and the packaging: `--verify SCRATCH_DSN` — apply to the owner's
+  pre-existing empty scratch, dump it with the installed fb-dump binary, byte-compare with the
+  plan; a difference is classified against the shapes the dump documents (a view re-dumped unequal
+  is named and passes, anything else is an unexplained difference). The CI matrix (three OS, zero
+  warnings, serial suite, NativeAOT publish per push, no Firebird) and the README pair (EN source,
+  RU mirror) round out the release-facing surface.
 - Phase R2, the engine and the error verdicts, proven offline on transaction fakes: one transaction
   per phase with no savepoints, the in-phase fixed point and the drain after every phase, the round
   and defer-cap guards, strict mode, and the commit-failure replay that attributes an error to its
