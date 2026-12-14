@@ -298,10 +298,10 @@ manifest version refused; tree walk in fb-dump order).
 line `render.py` is a verbatim copy of the same file — the contract tests keep all three from
 drifting).
 
-- [ ] **Step 1: Failing tests** — exact strings: non-PSQL statement gets `;\n`; consecutive PSQL
+- [x] **Step 1: Failing tests** — exact strings: non-PSQL statement gets `;\n`; consecutive PSQL
       shares one `SET TERM` block; terminator falls back when `^` appears in a body; a comment
       line closes a PSQL block; trailing line comment puts `;` on its own line; no `\r` anywhere.
-- [ ] **Step 2:** FAIL. **Step 3:** copy. **Step 4:** PASS. Commit: `feat: statement renderer (dump copy)`.
+- [x] **Step 2:** FAIL. **Step 3:** copy. **Step 4:** PASS. Commit: `feat: statement renderer (dump copy)`.
 
 ### Task R1.9: plan.build — the order is born here (C1, C2)
 
