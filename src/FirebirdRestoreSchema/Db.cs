@@ -374,7 +374,7 @@ public static class Db
                     var line = e.Message.Trim();
                     if (line.Length > 0 && !sb.ToString().Contains(line))
                     {
-                        sb.AppendLine(line);
+                        sb.Append(line).Append('\n');
                     }
                 }
                 return sb.ToString().TrimEnd();

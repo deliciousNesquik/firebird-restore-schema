@@ -142,12 +142,12 @@ public static class Report
     /// </summary>
     public static int WriteFailed(string path, IReadOnlyList<Failure> failures, string source, string database)
     {
-        var header = new StringBuilder()
-            .AppendLine("-- Statements fb-restore could not apply.")
-            .AppendLine($"-- Source:   {source}")
-            .AppendLine($"-- Target:   {database}")
-            .Append("--")
-            .ToString();
+        // Explicit \n appends: AppendLine would write \r\n on Windows and break the byte
+        // contract the way the dump's house rule forbids anywhere.
+        var header = "-- Statements fb-restore could not apply.\n"
+            + $"-- Source:   {source}\n"
+            + $"-- Target:   {database}\n"
+            + "--";
         var items = new List<(string Sql, bool Psql)> { (header, false) };
         foreach (var failure in failures)
         {
