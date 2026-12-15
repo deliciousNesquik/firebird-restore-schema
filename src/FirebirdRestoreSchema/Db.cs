@@ -410,6 +410,11 @@ public static class Db
 
         public void ExecuteImmediate(string sql)
         {
+            // A PSQL body with :variables comes back from the engine's prepare as named input
+            // parameters, and FirebirdClient refuses the execute until they are declared. The
+            // provider workaround lives in the failure report: --write-failed FILE writes such
+            // statements as a script and isql (which supplies the nulls) applies it. The known
+            // shape: CDC_* procedures of the Reid schema — 36 of 44,942 on the R5 gate.
             using var command = connection.CreateCommand();
             command.Transaction = _transaction;
             command.CommandText = sql;

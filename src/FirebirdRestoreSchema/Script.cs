@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace FirebirdRestoreSchema;
 
 /// <summary>The input cannot be split: an unterminated literal, comment or body.</summary>
@@ -299,6 +301,133 @@ public static class Script
             }
             return made;
         }
+    }
+
+    /// <summary>
+    /// The named <c>:variable</c> markers of a PSQL body, outside string literals and comments.
+    /// The engine returns them as named input parameters when a CREATE PROCEDURE is prepared
+    /// through the API, and expects the client to supply (ignored) values for them — isql does
+    /// exactly that. FirebirdClient refuses the execute until they are declared.
+    /// </summary>
+    public static IEnumerable<string> ColonMarkers(string text)
+    {
+        var markers = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var i = 0;
+        var n = text.Length;
+        while (i < n)
+        {
+            var ch = text[i];
+            if (ch == '-' && text.AsSpan(i).StartsWith("--", StringComparison.Ordinal))
+            {
+                i = LineEnd(text, i);
+            }
+            else if (ch == '/' && text.AsSpan(i).StartsWith("/*", StringComparison.Ordinal))
+            {
+                var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                i = end < 0 ? n : end + 2;
+            }
+            else if (ch == '\'')
+            {
+                var end = StringEnd(text, i);
+                if (end < 0)
+                {
+                    yield break;
+                }
+                i = end;
+            }
+            else if (ch == '"')
+            {
+                var end = QuotedEnd(text, i);
+                if (end < 0)
+                {
+                    yield break;
+                }
+                i = end;
+            }
+            else if (ch == ':' && i + 1 < n && IdentStartSet.Contains(text[i + 1]))
+            {
+                var end = WordEnd(text, i + 1);
+                var word = text[(i + 1)..end];
+                if (!seen.Contains(word))
+                {
+                    seen.Add(word);
+                    markers.Add(word);
+                }
+                i = end;
+            }
+            else
+            {
+                i++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Replaces every named <c>:variable</c> marker outside string literals and comments with a
+    /// positional <c>?</c>, returning the new text and the number of replacements. The engine
+    /// returns the markers as named input parameters when a CREATE PROCEDURE is prepared through
+    /// the API and expects the client to supply (ignored) values for them — isql does exactly that,
+    /// and FirebirdClient binds positional parameters without demanding declarations.
+    /// </summary>
+    public static (string Text, int Markers) ReplaceColonMarkers(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        var markers = 0;
+        var i = 0;
+        var n = text.Length;
+        while (i < n)
+        {
+            var ch = text[i];
+            if (ch == '-' && text.AsSpan(i).StartsWith("--", StringComparison.Ordinal))
+            {
+                var end = LineEnd(text, i);
+                sb.Append(text[i..end]);
+                i = end;
+            }
+            else if (ch == '/' && text.AsSpan(i).StartsWith("/*", StringComparison.Ordinal))
+            {
+                var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                end = end < 0 ? n : end + 2;
+                sb.Append(text[i..end]);
+                i = end;
+            }
+            else if (ch == '\'')
+            {
+                var end = StringEnd(text, i);
+                if (end < 0)
+                {
+                    sb.Append(text[i..]);
+                    break;
+                }
+                sb.Append(text[i..end]);
+                i = end;
+            }
+            else if (ch == '"')
+            {
+                var end = QuotedEnd(text, i);
+                if (end < 0)
+                {
+                    sb.Append(text[i..]);
+                    break;
+                }
+                sb.Append(text[i..end]);
+                i = end;
+            }
+            else if (ch == ':' && i + 1 < n && IdentStartSet.Contains(text[i + 1]))
+            {
+                var end = WordEnd(text, i + 1);
+                sb.Append('?');
+                markers++;
+                i = end;
+            }
+            else
+            {
+                sb.Append(ch);
+                i++;
+            }
+        }
+        return (sb.ToString(), markers);
     }
 
     static int LineEnd(string text, int i)

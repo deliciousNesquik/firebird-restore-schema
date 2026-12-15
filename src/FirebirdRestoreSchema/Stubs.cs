@@ -54,8 +54,9 @@ public static class Stubs
             header = header[..^Deterministic.Length].TrimEnd();
         }
 
+        var body = Selectable(text[cut.Value..]) ? "BEGIN\n  SUSPEND;\nEND" : "BEGIN\nEND";
         var origin = new Origin(planned.Stmt.Origin.Source, planned.Stmt.Origin.Line, planned.Stmt.Origin.Index);
-        return new Statement($"{header}\nAS\nBEGIN END", true, origin);
+        return new Statement($"{header}\nAS\n{body}", true, origin);
     }
 
     /// <summary>
@@ -75,4 +76,16 @@ public static class Stubs
         }
         return null;
     }
+
+    /// <summary>
+    /// A procedure is selectable exactly when its body contains SUSPEND, which is how the engine
+    /// sets RDB$PROCEDURE_TYPE — and the stub must be selectable whenever the real routine is:
+    /// views and procedures whose bodies SELECT from it compile against the stub, and a
+    /// non-selectable stub fails them with "Procedure X is not selectable" — the cascade the R5
+    /// live gate measured at 1500+ statements on the real Reid schema. The predecessor's SUSPEND
+    /// variant was the load-bearing spelling; the dump's own script stubs are non-selectable and
+    /// lean on the same fixed point this engine runs.
+    /// </summary>
+    private static bool Selectable(string body) =>
+        Script.IterTokens(body, limit: null).Any(t => t.Word == "SUSPEND" && !t.Quoted);
 }

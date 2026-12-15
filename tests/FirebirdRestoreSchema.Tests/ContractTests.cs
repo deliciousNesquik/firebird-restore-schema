@@ -37,30 +37,47 @@ public class ContractTests
             Sources = { new Source("golden.sql", File.ReadAllText(TestPaths.GoldenScript)) },
         });
 
-        // same statements, same phases
+        // same statements, same phases — except the stub bodies: the dump's script stubs are
+        // non-selectable ("BEGIN END") and lean on the fixed point; the restore's synthesized tree
+        // stubs are selectable wherever the real routine is (SUSPEND) — the R5 gate's cascade
+        // lesson, pinned as a deliberate divergence. Without stubs and without the pair's own
+        // statements the two plans are line-for-line identical (the dump orders the pair by the
+        // engine's dependency rows; a tree restores by name — the deferred retries land both
+        // orders in the same database).
+        static bool Counted(Planned p) =>
+            p.Phase != Phase.RoutineStub && !p.Stmt.Text.Contains("LC_DEP");
         Assert.Equal(
-            fromScript.Statements.Select(p => (p.Stmt.Text, p.Phase))
-                .OrderBy(x => x.Item1, StringComparer.Ordinal),
-            fromTree.Statements.Select(p => (p.Stmt.Text, p.Phase))
-                .OrderBy(x => x.Item1, StringComparer.Ordinal));
-
-        // the pair's statements are the only ones that moved: remove them, and the two plans are
-        // line-for-line identical — every other statement keeps its relative order
-        var withoutPair = fromScript.Statements
-            .Where(p => !p.Stmt.Text.Contains("LC_DEP"))
-            .Select(p => (p.Stmt.Text, p.Phase)).ToList();
-        Assert.Equal(withoutPair,
-            fromTree.Statements
-                .Where(p => !p.Stmt.Text.Contains("LC_DEP"))
+            fromScript.Statements.Where(Counted)
+                .Select(p => (p.Stmt.Text, p.Phase)).ToList(),
+            fromTree.Statements.Where(Counted)
                 .Select(p => (p.Stmt.Text, p.Phase)).ToList());
 
-        // and the pair itself is complete on both sides, only transposed
+        // the pair itself is complete on both sides, only transposed
         var scriptPair = fromScript.Statements.Where(p => p.Stmt.Text.Contains("LC_DEP"))
             .Select(p => (p.Stmt.Text, p.Phase)).OrderBy(x => x.Item1, StringComparer.Ordinal).ToList();
         var treePair = fromTree.Statements.Where(p => p.Stmt.Text.Contains("LC_DEP"))
             .Select(p => (p.Stmt.Text, p.Phase)).OrderBy(x => x.Item1, StringComparer.Ordinal).ToList();
         Assert.NotEmpty(scriptPair);
         Assert.Equal(scriptPair, treePair);
+
+        // the stub headers match one to one; the tree bodies are selectable where needed
+        var scriptStubs = fromScript.Statements.Where(p => p.Phase == Phase.RoutineStub)
+            .Select(p => p.Stmt.Text).OrderBy(t => t, StringComparer.Ordinal).ToList();
+        var treeStubs = fromTree.Statements.Where(p => p.Phase == Phase.RoutineStub)
+            .Select(p => p.Stmt.Text).OrderBy(t => t, StringComparer.Ordinal).ToList();
+        Assert.Equal(scriptStubs.Count, treeStubs.Count);
+        Assert.True(scriptStubs.Count > 0, "the fixture has no routines?");
+        for (var i = 0; i < scriptStubs.Count; i++)
+        {
+            Assert.Equal(scriptStubs[i].Split("\nAS\n")[0], treeStubs[i].Split("\nAS\n")[0]);
+            // where the tree stub carries a body at all (external-engine routines are header-only
+            // by nature and carry none), it starts with BEGIN
+            var body = treeStubs[i].Split("\nAS\n");
+            if (body.Length > 1)
+            {
+                Assert.StartsWith("BEGIN", body[1].Trim());
+            }
+        }
     }
 
     [Fact]
