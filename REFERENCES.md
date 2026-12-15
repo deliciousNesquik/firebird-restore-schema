@@ -5,7 +5,7 @@ machine as of 2026-12-14.
 
 ## The predecessor: fb-restore (Python 1.0.2, live-proven)
 
-`/Users/ugly-rizz/Projects/fb-restore` — the tool this project succeeds. Public repository:
+`../fb-restore` — the tool this project succeeds. Public repository:
 https://github.com/deliciousNesquik/fb-restore (tag `v1.0.2`).
 
 | Path | Why |
@@ -18,7 +18,7 @@ https://github.com/deliciousNesquik/fb-restore (tag `v1.0.2`).
 
 ## The twin: firebird-dump-schema (C# 2.2.0, public)
 
-`/Users/ugly-rizz/Projects/firebird-dump-schema` — https://github.com/deliciousNesquik/firebird-dump-schema
+`../firebird-dump-schema` — https://github.com/deliciousNesquik/firebird-dump-schema
 
 | Path | Why |
 | --- | --- |

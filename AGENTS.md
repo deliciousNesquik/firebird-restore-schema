@@ -41,10 +41,10 @@ phase commit is replayed per statement — the Python engine's `_isolate` answer
 
 ## Sources of truth outside this folder
 
-- `/Users/ugly-rizz/Projects/fb-restore` (Python 1.0.2, live-proven) — the predecessor and the
+- `../fb-restore` (Python 1.0.2, live-proven) — the predecessor and the
   **spec-source**: its `README.md` holds the semantics, its `CLAUDE.md` the architecture map and
   live-restore lessons.
-- `/Users/ugly-rizz/Projects/firebird-dump-schema` — the twin that writes what this tool applies;
+- `../firebird-dump-schema` — the twin that writes what this tool applies;
   `docs/applying-the-script.md` there is the apply contract this tool implements.
 - Full map with why-lines: [REFERENCES.md](REFERENCES.md).
 

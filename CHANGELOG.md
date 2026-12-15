@@ -5,7 +5,7 @@ All notable changes to this project are documented here, in the spirit of
 the C# fb-restore starts at 2.0.0 and replaces the Python fb-restore 1.x line once proven
 (the dump's ADR-0002 shape).
 
-## [Unreleased]
+## [2.0.0] — 2026-12-15
 
 ### Added
 
