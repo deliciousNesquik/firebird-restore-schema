@@ -20,10 +20,12 @@ public static class Stubs
     /// The header-only form of a PSQL routine, or null when there is nothing to make. Null for a
     /// package (its header statement already *is* the stub), for a routine in an external engine
     /// (header-only by nature), and for a body whose separator cannot be found — that last one is
-    /// what the deferred retries are for. The body is the dump's own stub spelling — <c>BEGIN END</c>
-    /// on one line, selectable or not — which the contract goldens pinned: the Python predecessor's
-    /// <c>BEGIN\nEND</c> / <c>BEGIN SUSPEND; END</c> spelled its stubs differently from the dump's
-    /// script, and the byte contract with the dump wins.
+    /// what the deferred retries are for. The stub body is selectable wherever the real routine is
+    /// (SUSPEND present): views and procedures whose bodies SELECT from it compile against the
+    /// stub, and the R5 live gate measured a 1,500+-statement cascade when the stub was not. The
+    /// dump's own script stubs are non-selectable by design and lean on the same fixed point this
+    /// engine runs — the restore deliberately diverges from that spelling (pinned in the contract
+    /// tests: same headers, selectable bodies).
     /// </summary>
     public static Statement? StubFor(Planned planned)
     {

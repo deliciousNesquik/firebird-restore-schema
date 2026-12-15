@@ -16,8 +16,8 @@ is **the input** of the contract tests and the reference `--plan` is compared ag
 
 The same schema as the dump's numbered-preset tree, **recorded live on 2026-12-14**: `fb-dump -o`
 against the re-seeded fixture wrote the files **and the byte-exact `.fb-dump.toml` manifest** — no
-reconstruction. 77 `.sql` files (the older tree.txt reconstruction had 75: the dependency pair's
-tables are the additions).
+reconstruction. 77 `.sql` files plus the byte-exact manifest (the dump's own `-o` output; the older
+tree.txt reconstruction had 75 files: the ADR-0005 dependency pair's tables are the additions).
 
 ## Recording again (and the owner steps the plan names)
 
