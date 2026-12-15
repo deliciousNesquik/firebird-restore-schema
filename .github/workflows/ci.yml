@@ -64,7 +64,16 @@ jobs:
         run: dotnet build
 
       - name: Test — the whole serial suite, one job per OS
-        run: dotnet test
+        shell: bash
+        run: dotnet test 2>&1 | tee test.log; test ${PIPESTATUS[0]} -eq 0
+
+      - name: Upload the test console output (diagnostics)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-log-${{ matrix.os }}
+          path: test.log
+          if-no-files-found: ignore
 
       - name: Publish NativeAOT — zero fb-restore diagnostics or the job fails
         run: dotnet publish src/FirebirdRestoreSchema -c Release -r ${{ matrix.rid }} -p:PublishAot=true
