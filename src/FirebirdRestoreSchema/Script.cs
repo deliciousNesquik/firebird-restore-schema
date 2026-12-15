@@ -309,7 +309,7 @@ public static class Script
     /// through the API, and expects the client to supply (ignored) values for them — isql does
     /// exactly that. FirebirdClient refuses the execute until they are declared.
     /// </summary>
-    public static IEnumerable<string> ColonMarkers(string text)
+    public static IReadOnlyList<string> ColonMarkers(string text)
     {
         var markers = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -332,7 +332,7 @@ public static class Script
                 var end = StringEnd(text, i);
                 if (end < 0)
                 {
-                    yield break;
+                    return markers;
                 }
                 i = end;
             }
@@ -341,7 +341,7 @@ public static class Script
                 var end = QuotedEnd(text, i);
                 if (end < 0)
                 {
-                    yield break;
+                    return markers;
                 }
                 i = end;
             }
@@ -361,6 +361,7 @@ public static class Script
                 i++;
             }
         }
+        return markers;
     }
 
     /// <summary>
